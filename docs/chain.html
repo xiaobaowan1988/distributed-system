@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>十步是一条链（动画） · 从零推导分布式系统的挑战</title>
-<meta name="description" content="动画：分布式系统的十步挑战如何一环扣一环。">
+<meta name="description" content="动画：用机器、副本和消息把分布式系统的十步挑战演一遍。">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="stylesheet" href="assets/chain.css">
 </head>
@@ -35,17 +35,18 @@
 <article class="chapter">
 <p class="kicker">动画</p>
 <h1>十步是一条链</h1>
-<p>一环一环地看：每一步补救留下一个新问题，新问题就是下一步的起点。红色的四步还同时丢掉了一个单机保证。
-旁白用的是全书回顾里“张三取 80 元”的例子。</p>
+<p>把每一步演一遍：机器、副本、主机、日志、分区、分片，请求和消息在它们之间来回。
+每一步都先看出什么问题，再看怎么补救，最后看补救留下的新问题，它就是下一步的起点。
+红色的四步还会丢掉一个单机保证。</p>
 <div id="chain">
   <p class="chips"><span class="label">单机的四个保证：</span><span class="chip">① 结果是确定的</span><span class="chip">② 只有一个时钟</span><span class="chip">③ 读到的就是最新的</span><span class="chip">④ 一把锁防并发</span></p>
-  <div class="stage"><svg role="img" aria-label="十步链条动画"></svg></div>
-  <div class="cap-box" aria-live="polite"><div class="cap-head"></div><p class="cap"></p></div>
+  <div class="steps" aria-label="跳到某一步"><button class="" title="第 0 步 · 一台机器">0</button><button class="lost" title="第 1 步 · 网络调用">1</button><button class="lost" title="第 2 步 · 复制多份">2</button><button class="" title="第 3 步 · 主机切换">3</button><button class="lost" title="第 4 步 · 多个时钟">4</button><button class="" title="第 5 步 · 统一顺序">5</button><button class="" title="第 6 步 · 网络断开">6</button><button class="lost" title="第 7 步 · 数据分片">7</button><button class="" title="第 8 步 · 服务互调">8</button><button class="" title="第 9 步 · 系统变复杂">9</button><button class="" title="第 10 步 · 持续变更">10</button><button title="整条链">全</button></div>
+  <div class="stage"><svg viewBox="0 0 480 360" role="img" aria-label="十步动画"></svg></div>
   <div class="controls">
-    <button class="prev">上一步</button><button class="play" aria-pressed="true">暂停</button><button class="next">下一步</button>
-    <span class="dots"></span>
+    <button class="prev">上一步</button><button class="play">暂停</button><button class="next">下一步</button><button class="again">本步重放</button>
   </div>
-  <p class="hint">键盘：← → 翻步，空格暂停。静态版见 <a href="review.html">全书回顾</a>。</p>
+  <div class="cap-box" aria-live="polite"><div class="cap-head"></div><ul class="cap-list"></ul></div>
+  <p class="hint">键盘：← → 换一步，空格暂停。静态的链条图见 <a href="review.html">全书回顾</a>。</p>
 </div>
 <script>window.CHAIN = {"nodes": [[0, "一台机器", "四个保证都还在", null], [1, "网络调用", "补救：请求编号，服务端去重", "① 结果是确定的"], [2, "复制多份", "补救：多数派确认、读己之写", "③ 读到的就是最新的"], [3, "主机切换", "补救：多数派投票、任期号、租约", null], [4, "多个时钟", "补救：单调时钟、逻辑时钟", "② 只有一个时钟"], [5, "统一顺序", "补救：共识（Raft），复制日志", null], [6, "网络断开", "补救：选 CP 或 AP，CRDT 合并", null], [7, "数据分片", "补救：两阶段提交", "④ 一把锁防并发"], [8, "服务互调", "补救：退避、限流、有界队列", null], [9, "系统变复杂", "补救：确定性模拟、检查、trace", null], [10, "持续变更", "补救：兼容格式、成员变更、在线迁移", null]], "edges": ["扛不住、会坏、离得远，只好用多台机器", "编号表只在一台机器上，坏了就没了", "一切都依赖主机，主机没响应了怎么办", "租约依赖时钟", "逻辑时钟也排不出并发操作的先后", "每次写入都要凑够多数派", "一个共识组的容量有上限", "机器和调用变多，慢节点影响面变大", "机制叠在一起，bug 只在特定时机出现", "系统还要不断改动"], "story": ["张三要取 80 元。只有一台机器时，四个保证都还在，一切都很简单。可一台机器扛不住、会坏、离得远。", "请求发出去没有回音。重试会扣两次，于是给请求编号，服务端去重。", "编号表和余额只在一台机器上，一坏就全没了，于是存三份。", "三份由主机统一写入。主机没响应时要换一个，选错了就会有两个主机。", "防止两个主机要靠租约，租约要靠时钟，而每台机器的时钟都不准。", "时钟靠不住，就排不出全局顺序，只能让机器投票决定顺序，也就是共识。", "共识要多数派同意，网络一断，少数派那边就不能用了。", "一个共识组装不下所有账户，只好拆开存，跨组转账又需要事务。", "机器和互相调用多了，一台变慢就会层层传导，拖垮整个系统。", "这么多机制叠在一起，bug 只在特定时机出现，难复现、难定位。", "而这一切，还要在不停机的情况下升级、扩容。"], "guarantees": ["① 结果是确定的", "② 只有一个时钟", "③ 读到的就是最新的", "④ 一把锁防并发"]};</script>
 <script src="assets/chain.js"></script>

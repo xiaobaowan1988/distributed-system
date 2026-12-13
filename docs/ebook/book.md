@@ -164,7 +164,7 @@ func (s *Service) Transfer(from, to string, amount int64) error {
 
 ![十步是一条链。红框的四步同时丢掉一个单机保证，蓝框的六步起点只是上一步补救的代价。每条箭头旁边是上一步补救留下的新问题。](images/chain.png)
 
-[▶ 看动画版：一环一环地播放这条链](https://distributedtales.dev/chain.html)
+[▶ 看动画版：机器、副本、消息，把十步一步步演一遍](https://distributedtales.dev/chain.html)
 
 现在不必看懂每一环，读完一步回来对照一下即可。全书回顾里会把每一环展开来讲。
 
@@ -1717,7 +1717,7 @@ if c.SessionTTL.D() < 2*c.ClientBudget.D()+2*election {
 
 ![十步是一条链。红框的四步同时丢掉一个单机保证，蓝框的六步起点只是上一步补救的代价。每条箭头旁边是上一步补救留下的新问题。](images/chain.png)
 
-[▶ 看动画版：一环一环地播放这条链](https://distributedtales.dev/chain.html)
+[▶ 看动画版：机器、副本、消息，把十步一步步演一遍](https://distributedtales.dev/chain.html)
 
 下面把图里的每一环展开来讲。
 
