@@ -9,10 +9,12 @@ package client
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/xiaobaowan1988/distributed-system/internal/actor"
 	"github.com/xiaobaowan1988/distributed-system/internal/msg"
+	"github.com/xiaobaowan1988/distributed-system/internal/obs"
 	"github.com/xiaobaowan1988/distributed-system/internal/resilience"
 	"github.com/xiaobaowan1988/distributed-system/internal/shard"
 )
@@ -80,6 +82,9 @@ type Client struct {
 	Policy  Policy
 	// OnDone is called when an operation finishes.
 	OnDone func(env actor.Env, r Result)
+	// Tracer and Metrics, if set, record what the client does (step 9).
+	Tracer  *obs.Tracer
+	Metrics *obs.Metrics
 
 	queue     []msg.Op
 	cur       *call
@@ -107,6 +112,7 @@ type call struct {
 	sentAt    time.Duration
 	target    string
 	waitUntil time.Duration
+	trace     string
 }
 
 // Submit queues an operation. It starts at once if the client is idle.
@@ -134,7 +140,8 @@ func (c *Client) next(env actor.Env) {
 	op := c.queue[0]
 	c.queue = c.queue[1:]
 	c.seq++
-	c.cur = &call{op: op, seq: c.seq, group: c.groupOf(op), start: env.Now()}
+	c.cur = &call{op: op, seq: c.seq, group: c.groupOf(op), start: env.Now(), trace: fmt.Sprintf("%s#%d", c.Name, c.seq)}
+	c.Tracer.Record(c.Name, c.cur.trace, "开始 %s", describe(op))
 	if b := c.Policy.RetryBudget; b != nil {
 		b.Request(env.Now())
 	}
@@ -256,7 +263,11 @@ func (c *Client) attempt(env actor.Env) {
 	cl.attempts++
 	cl.sentAny = true
 	cl.inFlight, cl.sentAt, cl.target = true, now, target
-	env.Send(msg.Message{Kind: msg.KRequest, To: target, Group: max(cl.group, 0), Req: req})
+	c.Tracer.Record(c.Name, cl.trace, "发给 %s（第 %d 次）", target, cl.attempts)
+	if cl.attempts > 1 {
+		c.Metrics.Inc("client.retries")
+	}
+	env.Send(msg.Message{Kind: msg.KRequest, To: target, Group: max(cl.group, 0), Req: req, Trace: cl.trace})
 }
 
 func (c *Client) fetchMap(env actor.Env) {
@@ -298,6 +309,8 @@ func (c *Client) Tick(env actor.Env) {
 			delete(c.leaders, cl.group)
 		}
 		cl.unknown = true
+		c.Tracer.Record(c.Name, cl.trace, "等 %s 超时", cl.target)
+		c.Metrics.Inc("client.timeouts")
 		c.retry(env, ErrTimeout)
 		return
 	}
@@ -342,6 +355,14 @@ func (c *Client) Receive(env actor.Env, m msg.Message) {
 		return // an answer to an earlier attempt or operation
 	}
 	cl.inFlight = false
+	if r.Err != "" {
+		hint := ""
+		if r.Leader != "" {
+			hint = "，leader 是 " + r.Leader
+		}
+		c.Tracer.Record(c.Name, cl.trace, "%s 回复 %s%s", m.From, r.Err, hint)
+		c.Metrics.Inc("client.err." + string(r.Err))
+	}
 	if b := c.breaker(m.From); b != nil {
 		b.Record(now, r.Err == msg.ErrBusy || r.Err == msg.ErrDeadline)
 	}
@@ -411,8 +432,26 @@ func (c *Client) giveUp(env actor.Env, cause error) {
 func (c *Client) finish(env actor.Env, r *msg.Response, err error) {
 	cl := c.cur
 	c.cur = nil
+	if err == nil {
+		c.Tracer.Record(c.Name, cl.trace, "完成")
+		c.Metrics.Inc("client.ok")
+		c.Metrics.Observe("client.latency", env.Now()-cl.start)
+	} else {
+		c.Tracer.Record(c.Name, cl.trace, "失败：%v", err)
+		c.Metrics.Inc("client.failed")
+	}
 	if c.OnDone != nil {
 		c.OnDone(env, Result{Op: cl.op, Seq: cl.seq, Resp: r, Err: err, Start: cl.start, End: env.Now(), Attempts: cl.attempts})
 	}
 	c.next(env)
+}
+
+func describe(op msg.Op) string {
+	switch op.Kind {
+	case msg.OpTransfer:
+		return fmt.Sprintf("transfer %s→%s %d", op.Account, op.To, op.Amount)
+	case msg.OpBalance:
+		return fmt.Sprintf("balance %s", op.Account)
+	}
+	return fmt.Sprintf("%s %s %d", op.Kind, op.Account, op.Amount)
 }

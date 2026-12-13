@@ -88,6 +88,10 @@ type Node struct {
 
 	rate       float64       // clock speed: 1 = exact, 1.01 = 1% fast
 	boot       time.Duration // true time of the last start
+	monoBase   time.Duration // the monotonic clock at monoSince
+	monoSince  time.Duration
+	wallBase   time.Duration // the wall clock (minus Start) at wallSince
+	wallSince  time.Duration
 	wallOffset time.Duration // wall clock error
 
 	cost      func(m msg.Message) time.Duration // processing time per message
@@ -120,6 +124,7 @@ func (n *Node) start() {
 	n.epoch++
 	n.up = true
 	n.boot = n.s.now
+	n.monoBase, n.monoSince = 0, n.s.now
 	n.busyUntil = n.s.now
 	n.Queued = 0
 	n.actor = n.make()
@@ -157,8 +162,15 @@ func (s *Sim) Restart(id string) {
 	}
 }
 
-// SetClockRate makes a node's clock run fast (rate > 1) or slow (< 1).
-func (s *Sim) SetClockRate(id string, rate float64) { s.nodes[id].rate = rate }
+// SetClockRate makes a node's clock run fast (rate > 1) or slow (< 1)
+// from now on. The clocks do not jump.
+func (s *Sim) SetClockRate(id string, rate float64) {
+	n := s.nodes[id]
+	n.monoBase, n.monoSince = env{n}.Now(), s.now
+	n.wallBase += time.Duration(float64(s.now-n.wallSince) * n.rate)
+	n.wallSince = s.now
+	n.rate = rate
+}
 
 // JumpWall moves a node's wall clock, as an NTP correction would.
 func (s *Sim) JumpWall(id string, d time.Duration) { s.nodes[id].wallOffset += d }
@@ -316,11 +328,11 @@ type env struct{ n *Node }
 func (e env) ID() string { return e.n.id }
 
 func (e env) Now() time.Duration {
-	return time.Duration(float64(e.n.s.now-e.n.boot) * e.n.rate)
+	return e.n.monoBase + time.Duration(float64(e.n.s.now-e.n.monoSince)*e.n.rate)
 }
 
 func (e env) Wall() time.Time {
-	return e.n.s.cfg.Start.Add(time.Duration(float64(e.n.s.now)*e.n.rate) + e.n.wallOffset)
+	return e.n.s.cfg.Start.Add(e.n.wallBase + time.Duration(float64(e.n.s.now-e.n.wallSince)*e.n.rate) + e.n.wallOffset)
 }
 
 func (e env) Send(m msg.Message) { e.n.s.send(e.n, m) }

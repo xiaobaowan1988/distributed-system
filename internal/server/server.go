@@ -20,6 +20,7 @@ import (
 
 	"github.com/xiaobaowan1988/distributed-system/internal/actor"
 	"github.com/xiaobaowan1988/distributed-system/internal/msg"
+	"github.com/xiaobaowan1988/distributed-system/internal/obs"
 	"github.com/xiaobaowan1988/distributed-system/internal/raft"
 	"github.com/xiaobaowan1988/distributed-system/internal/shard"
 )
@@ -51,6 +52,10 @@ type Config struct {
 	// UnsafeReads makes a leader answer linearizable reads from its own
 	// state without checking it is still leader: the bug step 9 catches.
 	UnsafeReads bool
+
+	// Tracer and Metrics, if set, record what the server does (step 9).
+	Tracer  *obs.Tracer
+	Metrics *obs.Metrics
 
 	// OnApply is called for every applied entry (tests, step 9).
 	OnApply func(node string, group int, e msg.Entry, f *FSM)
@@ -237,6 +242,12 @@ func replyTo(m msg.Message) reply {
 func (s *Server) answer(r reply, resp *msg.Response) {
 	resp.Client, resp.Seq = r.client, r.seq
 	s.Stats.Answered++
+	if resp.Err != "" {
+		s.cfg.Tracer.Record(s.cfg.ID, r.trace, "回复 %s", resp.Err)
+		s.cfg.Metrics.Inc("server.err." + string(resp.Err))
+	} else {
+		s.cfg.Tracer.Record(s.cfg.ID, r.trace, "回复成功")
+	}
 	s.env.Send(msg.Message{Kind: msg.KResponse, From: s.cfg.ID, To: r.to, Trace: r.trace, Resp: resp})
 }
 
@@ -247,6 +258,7 @@ func (s *Server) notLeader(r reply, g *group) {
 func (s *Server) handle(m msg.Message) {
 	req := m.Req
 	rp := replyTo(m)
+	s.cfg.Tracer.Record(s.cfg.ID, m.Trace, "收到请求")
 	g := s.groups[m.Group]
 	if g == nil {
 		s.answer(rp, &msg.Response{Err: msg.ErrWrongGroup})
@@ -299,6 +311,7 @@ func (s *Server) handle(m msg.Message) {
 		s.notLeader(rp, g)
 		return
 	}
+	s.cfg.Tracer.Record(s.cfg.ID, m.Trace, "写入日志 #%d（任期 %d），等多数派", i, g.r.Term())
 	g.waiters[i] = waiter{reply: rp, term: g.r.Term()}
 	g.byReq[key] = i
 	s.flush(g)
@@ -343,6 +356,7 @@ func (s *Server) read(g *group, rp reply, req *msg.Request) {
 	default:
 		s.nextID++
 		g.reads[s.nextID] = rr
+		s.cfg.Tracer.Record(s.cfg.ID, rp.trace, "读：向多数派确认自己仍是 leader")
 		g.r.ReadIndex(s.nextID, req.Read == msg.ReadLease)
 		s.flush(g)
 	}
@@ -399,6 +413,7 @@ func (s *Server) flush(g *group) {
 
 func (s *Server) afterApply(g *group, e msg.Entry, res Result) {
 	if w, ok := g.waiters[e.Index]; ok {
+		s.cfg.Tracer.Record(s.cfg.ID, w.trace, "日志 #%d 已提交并执行", e.Index)
 		delete(g.waiters, e.Index)
 		delete(g.byReq, fmt.Sprintf("%s/%d", w.client, w.seq))
 		switch {
@@ -468,24 +483,22 @@ func (s *Server) Tick(env actor.Env) {
 	s.drainQueue()
 }
 
-// dropWaiters answers everyone waiting on a node that is no longer
-// leader: their requests may or may not commit, and the retry (same id)
-// will find out.
+// dropWaiters forgets everyone waiting on a node that is no longer
+// leader. It does not answer them: their entries may still commit under
+// the new leader, so "not leader" would be a lie. The clients time out,
+// treat the outcome as unknown, and retry with the same id (step 1).
 func (s *Server) dropWaiters(g *group) {
-	for i, w := range g.waiters {
-		s.notLeader(w.reply, g)
-		delete(g.waiters, i)
+	if len(g.waiters) > 0 {
+		g.waiters = map[uint64]waiter{}
 	}
-	g.byReq = map[string]uint64{}
-	for id, ws := range g.txnWait {
-		for _, w := range ws {
-			s.notLeader(w, g)
-		}
-		delete(g.txnWait, id)
+	if len(g.byReq) > 0 {
+		g.byReq = map[string]uint64{}
 	}
-	for id, rr := range g.reads {
-		s.notLeader(rr.reply, g)
-		delete(g.reads, id)
+	if len(g.txnWait) > 0 {
+		g.txnWait = map[string][]reply{}
+	}
+	if len(g.reads) > 0 {
+		g.reads = map[uint64]readReq{}
 	}
 }
 
@@ -500,6 +513,8 @@ func (s *Server) drainQueue() {
 		s.queue = s.queue[1:]
 		if s.cfg.DropExpired && q.m.Req.Budget > 0 && now-q.at > q.m.Req.Budget {
 			s.Stats.Expired++ // nobody waits for the answer: skip the work
+			s.cfg.Tracer.Record(s.cfg.ID, q.m.Trace, "排队超过截止时间，丢弃")
+			s.cfg.Metrics.Inc("server.expired")
 			continue
 		}
 		n++
