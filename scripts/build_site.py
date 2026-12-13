@@ -19,6 +19,7 @@ import urllib.parse
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import draw_chain  # noqa: E402  the chain's data, shared with the figure
+import draw_routes  # noqa: E402  the availability-first route, shared with its figure
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
@@ -191,8 +192,10 @@ go test ./...                # 每一步都用 20 个种子检查</code></pre>
 
 
 def chain_page(chapters):
+    avail = [(i, t, r, draw_routes.MARK.get(g)) for i, (t, r, g) in enumerate(draw_routes.AVAIL)]
     data = {"nodes": draw_chain.NODES, "edges": draw_chain.EDGES,
-            "story": draw_chain.STORY, "guarantees": draw_chain.GUARANTEES}
+            "story": draw_chain.STORY, "guarantees": draw_chain.GUARANTEES,
+            "avail": {"nodes": avail, "edges": draw_routes.AVAIL_EDGES}}
     chips = "".join(f'<span class="chip">{html.escape(g)}</span>' for g in draw_chain.GUARANTEES)
     pills = "".join(
         f'<button class="{"lost" if lost else ""}" title="第 {n} 步 · {html.escape(t)}">{n}</button>'
@@ -203,7 +206,10 @@ def chain_page(chapters):
 <p>把每一步演一遍：机器、副本、主机、日志、分区、分片，请求和消息在它们之间来回。
 每一步都先看出什么问题，再看怎么补救，最后看补救留下的新问题，它就是下一步的起点。
 红色的五步还会丢掉一个单机保证。</p>
+<p>有两条路线可选：本书的<b>一致优先</b>（账户余额），和另一条<b>可用优先</b>（购物车，Dynamo 的做法）。
+同样丢掉五个保证，先后和补救不同。</p>
 <div id="chain">
+  <p class="route"><span class="label">路线：</span><button data-r="book" class="on">一致优先（账户）</button><button data-r="avail">可用优先（购物车）</button></p>
   <p class="chips"><span class="label">单机的五个保证：</span>{chips}</p>
   <div class="steps" aria-label="跳到某一步">{pills}</div>
   <div class="stage"><svg viewBox="0 0 480 360" role="img" aria-label="十步动画"></svg></div>

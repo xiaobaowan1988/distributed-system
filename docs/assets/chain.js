@@ -4,6 +4,7 @@
 (function () {
   "use strict";
   const D = window.CHAIN;
+  let R = D;  // the route being shown: D (一致优先) or D.avail (可用优先)
   const NS = "http://www.w3.org/2000/svg";
   const ABORT = { abort: true };
   // ?speed=4 plays four times as fast (handy for checking all scenes).
@@ -167,7 +168,7 @@
   // ---------- captions and the chain strip ----------
   const KINDS = { 问题: "problem", 丢掉: "lost", 补救: "fix", 说明: "info", 新问题: "next" };
   function head(i) {
-    const [n, title, , lost] = D.nodes[i];
+    const [n, title, , lost] = R.nodes[i];
     capHead.textContent = `第 ${n} 步 · ${title}` + (lost ? `　（丢掉 ${lost}）` : "");
     capList.innerHTML = "";
     cited.clear();
@@ -186,6 +187,7 @@
     8: "Fischer, Lynch, Paterson，Journal of the ACM 1985（FLP）",
     9: "Herlihy，ACM TOPLAS 1991",
     10: "Burrows，OSDI 2006（Chubby）",
+    11: "DeCandia 等，SOSP 2007（Dynamo）",
   };
   const cited = new Set();
   const capSrc = root.querySelector(".cap-src");
@@ -232,7 +234,7 @@
     await wait(Math.max(2000, text.length * 80));
   }
   async function next(i) {
-    await say("新问题", D.edges[i] + `。这就是第 ${i + 1} 步的起点。`);
+    await say("新问题", R.edges[i] + `。这就是第 ${i + 1} 步的起点。`);
   }
   function setChain(i) {
     pills.forEach((p, j) => {
@@ -240,10 +242,10 @@
       p.classList.toggle("cur", j === i);
     });
     chips.forEach(c => c.classList.remove("lost", "flash"));
-    for (let j = 0; j < Math.min(i, D.nodes.length); j++) loseG(j, false);
+    for (let j = 0; j < Math.min(i, R.nodes.length); j++) loseG(j, false);
   }
   function loseG(step, flash = true) {
-    const lost = D.nodes[step][3];
+    const lost = R.nodes[step][3];
     if (!lost) return;
     const c = chips[D.guarantees.indexOf(lost)];
     c.classList.add("lost");
@@ -267,7 +269,7 @@
   const client = (id, x, y, title, line) => box(id, x, y, { title, lines: line ? [line] : [], kind: "client" });
 
   // ---------- the scenes ----------
-  const SCENES = [
+  const BOOK = [
     // 0: one machine
     async () => {
       client("z", 70, 180, "张三", "客户端");
@@ -759,7 +761,304 @@
       await say("说明", "这五步里，第 5、6 步仍然能追到两将军问题：分不清慢和坏，共识没法保证一定结束 [8]；网络断开时只能在一致和可用里二选一 [5]。第 8、9、10 步（过载、难测、持续变更）的样子也由两个引理决定：分不清慢和坏，只能等和重试；没有共用的“现在”，先后每次不同；做不到同时切换，新旧必然并存。但它们有多严重取决于规模，没有对应的定理：机器少、机制少、改得少，它们就小得多。");
     },
   ];
-  const LAST = SCENES.length - 1;
+  // ---------- the availability-first route (购物车, Dynamo-style) ----------
+  // Same machinery, another scenario: each choice goes to availability.
+  const AVAIL = [
+    // A0: one machine
+    async () => {
+      client("z", 70, 180, "张三", "客户端");
+      box("s", 330, 180, { title: "购物车服务", lines: ["张三：牙膏"], w: 160 });
+      await say("说明", "换一个场景：购物车。任何时候都要能往里加商品，加进去的东西不能丢；偶尔看到的不是最新，可以接受。");
+      await msg("z", "s", "加 牙刷");
+      setLine("s", 0, "张三：牙膏 牙刷", "good");
+      await msg("s", "z", "成功", { kind: "rep" });
+      await say("说明", "一台机器时，五个保证都还在。和一致优先一样，它扛不住、会坏、离得远，只好用多台机器；两将军问题和两个引理也一样（见一致优先路线的第 0 步）。");
+      await say("说明", "不同的是取舍：账户错一分钱都不行，每次二选一都先选一致；购物车宁可偶尔看到旧的，也不能加不进去，所以每次都先选可用。Amazon 的 Dynamo 走的就是这条路 [11]。");
+      pulseChips();
+      await say("说明", "五个保证还是会一个不少地丢掉，只是先后不同：在第 1、2、3、5、7 步，③ 和 ④ 的先后互换。");
+      await next(0);
+    },
+
+    // A1: network calls, lose ①
+    async () => {
+      client("z", 70, 180, "张三", "客户端");
+      box("s", 360, 180, { title: "购物车服务", lines: ["张三：牙膏", " "], w: 170 });
+      el("line", { x1: 115, y1: 180, x2: 275, y2: 180, class: "link" }, L.back);
+      el("text", { x: 195, y: 160, class: "linklabel", "text-anchor": "middle" }, L.back, "网络");
+      await say("问题", "请求要走网络了。这一步和一致优先的第 1 步一模一样：");
+      await msg("z", "s", "加 牙刷");
+      setLine("s", 0, "张三：牙膏 牙刷", "good");
+      await msg("s", "z", "成功", { kind: "rep", lost: true });
+      note("q", 75, 240, "超时了……加上了吗？", "bad");
+      loseG(1);
+      await say("丢掉", "① 结果是确定的：没回复，证明不了没加上（引理甲）；有回复，回复的人也不知道你收到了（引理乙）[1][2]。");
+      await msg("z", "s", "加 牙刷（重试）");
+      setLine("s", 0, "张三：牙膏 牙刷 ×2", "bad");
+      note("d", 360, 240, "加了两支！", "bad");
+      await wait(1000);
+      unnote("q"); unnote("d");
+      setLine("s", 0, "张三：牙膏");
+      await say("补救", "同样的补救：每个请求带一个唯一编号，服务端记下来，同一个编号只执行一次。");
+      await msg("z", "s", "#3 加 牙刷");
+      setLine("s", 0, "张三：牙膏 牙刷", "good");
+      setLine("s", 1, "编号表：#3", "info");
+      await msg("s", "z", "成功", { kind: "rep", lost: true });
+      await msg("z", "s", "#3 加 牙刷（重试）");
+      note("d", 360, 240, "#3 执行过，不再加", "good");
+      await msg("s", "z", "成功", { kind: "rep" });
+      await say("说明", "这一步换谁推都躲不开，补救也没有别的选择。");
+      note("d", 360, 240, "购物车只在这一台机器上", "next");
+      await next(1);
+    },
+
+    // A2: leaderless replication, lose ②
+    async () => {
+      client("z", 70, 90, "张三", "手机");
+      client("y", 70, 280, "张三", "电脑");
+      box("R1", 350, 60, { title: "R1", lines: ["牙膏"], w: 150 });
+      box("R2", 350, 180, { title: "R2", lines: ["牙膏"], w: 150 });
+      box("R3", 350, 300, { title: "R3", lines: ["牙膏"], w: 150 });
+      await say("补救", "存三份，但不设主机：任意一份都能写。一共 N = 3 份，写到 W = 2 份就算成功。");
+      await both(msg("z", "R1", "加 牙刷"), msg("z", "R2", "加 牙刷"), msg("z", "R3", "加 牙刷", { lost: true }));
+      setLine("R1", 0, "牙膏 牙刷", "good"); setLine("R2", 0, "牙膏 牙刷", "good");
+      await both(msg("R1", "z", "好", { kind: "rep" }), msg("R2", "z", "好", { kind: "rep" }));
+      note("n", 350, 345, "R3 没收到", "bad");
+      await say("说明", "两份写成了，就回成功。发给 R3 的那份丢了，它还以为购物车里只有牙膏。");
+      await msg("y", "R3", "看购物车");
+      await msg("R3", "y", "牙膏", { kind: "bad" });
+      loseG(2);
+      await say("丢掉", "② 读到的就是最新的：R3 没收到这次写入，也就不知道有这次写入（引理甲）。只问一份，就可能读到旧的。精确版：确认最新至少要一次消息往返 [4]。");
+      unnote("n");
+      await both(msg("y", "R2", "看购物车"), msg("y", "R3", "看购物车"));
+      await both(msg("R2", "y", "牙膏 牙刷", { kind: "rep" }), msg("R3", "y", "牙膏", { kind: "rep" }));
+      note("n", 190, 345, "W + R = 4 > N = 3", "info");
+      await say("补救", "读也问 R = 2 份。W + R > N，读的两份里至少有一份写过，取较新的那份；顺手把旧的补上（读修复）。");
+      await msg("y", "R3", "补：牙刷");
+      setLine("R3", 0, "牙膏 牙刷", "good");
+      note("n", 190, 345, "没有主机排序，两个人可能同时写", "next");
+      await next(2);
+    },
+
+    // A3: concurrent writes, lose ④
+    async () => {
+      client("p", 70, 80, "手机", "张三");
+      client("c", 70, 290, "电脑", "张三");
+      box("R1", 330, 80, { title: "R1", lines: ["牙膏", "版本 { }"], w: 170 });
+      box("R2", 330, 290, { title: "R2", lines: ["牙膏", "版本 { }"], w: 170 });
+      await say("问题", "张三在手机上加牙刷，同时在电脑上删掉牙膏。两个请求落在不同副本上：");
+      await both(msg("p", "R1", "加 牙刷"), msg("c", "R2", "删 牙膏"));
+      setLine("R1", 0, "牙膏 牙刷", "info"); setLine("R2", 0, "（空）", "info");
+      await both(msg("R1", "R2", "同步"), msg("R2", "R1", "同步"));
+      note("q", 330, 190, "谁先谁后？听谁的？", "bad");
+      loseG(3);
+      await say("丢掉", "④ 只有一个时钟：两台副本要共用一个“现在”，才说得清谁先谁后，这就是同时进攻，做不到（引理乙）[3]。按时间戳“后写的赢”，钟一偏就悄悄丢掉一个。");
+      setLine("R1", 1, "版本 {R1:1}", "good"); setLine("R2", 1, "版本 {R2:1}", "good");
+      note("q", 330, 190, "{R1:1} 和 {R2:1} 互不包含 → 并发", "info");
+      await say("补救", "向量时钟：每台副本记自己写了几次。一个版本包含另一个，就是先后；互不包含，就是并发。靠消息连起来的因果先后，说得清 [7]。");
+      setLine("R1", 0, "两个版本：牙膏 牙刷 | 空", "info"); setLine("R2", 0, "两个版本：牙膏 牙刷 | 空", "info");
+      await say("补救", "并发的两个版本都留下，交给读的人合并，谁也不悄悄丢掉。");
+      note("q", 330, 190, "网络整段断开时，两边会各写各的", "next");
+      await next(3);
+    },
+
+    // A4: partition, choose A, merge with a CRDT
+    async () => {
+      box("R1", 85, 150, { title: "R1", lines: ["牙膏"], w: 130 });
+      box("R2", 300, 150, { title: "R2", lines: ["牙膏"], w: 120 });
+      box("R3", 425, 150, { title: "R3", lines: ["牙膏"], w: 100 });
+      client("j", 85, 300, "手机", "张三");
+      client("k", 360, 300, "电脑", "张三");
+      wall(190, "网络断开");
+      await say("问题", "网络断开：R1 一边，R2、R3 一边。");
+      await msg("j", "R1", "加 牙刷");
+      await msg("R1", "R2", "同步", { lost: true });
+      note("a", 85, 215, "对面有新写入吗？", "bad");
+      await say("说明", "R1 收不到对面的消息，证明不了对面没有新写入（引理甲）。一致优先在这里拒绝服务；可用优先照常写，事后再合并。这就是 CAP 里选可用 [5]。");
+      unnote("a");
+      setLine("R1", 0, "牙膏 牙刷", "good");
+      await msg("R1", "j", "成功", { kind: "rep" });
+      await msg("k", "R2", "删 牙膏");
+      await msg("R2", "R3", "同步");
+      setLine("R2", 0, "（空）", "good"); setLine("R3", 0, "（空）", "good");
+      await msg("R2", "k", "成功", { kind: "rep" });
+      await say("说明", "两边都可用。Dynamo 还会找一台临时的机器，替联系不上的副本代存，网络恢复后再送回去 [11]。");
+      unwall();
+      await both(msg("R1", "R2", "牙膏 牙刷"), msg("R2", "R1", "空"));
+      await say("补救", "合并用 CRDT：购物车按“加过的商品取并集”合并，加进去的东西一样都不会丢。");
+      setLine("R1", 0, "牙膏 牙刷", "bad"); setLine("R2", 0, "牙膏 牙刷", "bad");
+      await msg("R2", "R3", "牙膏 牙刷");
+      setLine("R3", 0, "牙膏 牙刷", "bad");
+      note("a", 300, 215, "删掉的牙膏又出现了", "bad");
+      await say("问题", "代价：电脑上删掉的牙膏，合并后又冒了出来。只记“加了什么”，就分不清“删了”和“还没听说”，又是引理甲。");
+      await say("补救", "改进：删除也记下来（带删除标记的集合）。合并规则要按数据专门设计，这是可用优先付出的代价。");
+      note("a", 240, 215, "没有主机，谁来发现副本掉线、补齐数据？", "next");
+      await next(4);
+    },
+
+    // A5: who is alive: gossip and anti-entropy, lose ③
+    async () => {
+      box("R1", 110, 90, { title: "R1", lines: ["数据：齐"], w: 120 });
+      box("R2", 370, 90, { title: "R2", lines: ["数据：齐"], w: 120 });
+      box("R3", 110, 280, { title: "R3", lines: ["数据：齐"], w: 120 });
+      box("R4", 370, 280, { title: "R4", lines: ["数据：齐"], w: 120 });
+      await say("说明", "没有主机，也就不需要选主：一致优先第 3 步那一大块，这里没有。可写的时候要挑副本，补数据要找对方，还是得知道谁在。");
+      await say("补救", "gossip：每台机器每隔一会儿随便挑一台，交换自己知道的成员和心跳，几轮就传遍。");
+      await both(msg("R1", "R2", "成员表"), msg("R3", "R4", "成员表"));
+      await both(msg("R2", "R4", "成员表"), msg("R4", "R3", "成员表"));
+      cls("R3", "slow");
+      await both(msg("R1", "R3", "成员表", { lost: true }), msg("R4", "R3", "成员表", { lost: true }));
+      note("q", 240, 185, "R3：坏了？还是慢了？", "bad");
+      loseG(5);
+      await say("丢掉", "③ 知道谁还活着：收不到 R3 的消息，证明不了它坏了（引理甲）。精确版：做不出不会误判的故障检测 [6]。");
+      await msg("R1", "R4", "加 毛巾");
+      setLine("R1", 0, "数据：齐"); setLine("R4", 0, "数据：齐");
+      setLine("R3", 0, "数据：缺 2 条", "bad");
+      await say("说明", "但这里误判的代价小：R3 不回话，写就先写到别的副本；就算它其实还活着，也不会出现两个主机。");
+      cls("R3", "slow", false);
+      unnote("q");
+      await msg("R3", "R1", "我回来了");
+      await say("补救", "反熵：R3 回来后，和 R1 比对 Merkle 树（按数据分段算出的哈希树），只传不一样的那几段。");
+      await msg("R1", "R3", "树根哈希");
+      await msg("R3", "R1", "不一样", { kind: "rep" });
+      await msg("R1", "R3", "差的 2 条", { dur: 1400 });
+      setLine("R3", 0, "数据：齐", "good");
+      note("q", 240, 185, "每台机器都存全部购物车，装不下", "next");
+      await next(5);
+    },
+
+    // A6: consistent hashing
+    async () => {
+      const cx = 240, cy = 185, r = 125;
+      const at = d => [cx + r * Math.sin(d * Math.PI / 180), cy - r * Math.cos(d * Math.PI / 180)];
+      await say("问题", "每台机器都存全部购物车，装不下了，要拆开存。");
+      el("circle", { cx, cy, r, class: "ring" }, L.back);
+      const keys = {};
+      function key(name, d) {
+        const [x, y] = at(d), [lx, ly] = [cx + (r + 22) * Math.sin(d * Math.PI / 180), cy - (r + 22) * Math.cos(d * Math.PI / 180)];
+        const g = el("g", {}, L.back);
+        el("circle", { cx: x, cy: y, r: 5, class: "key" }, g);
+        el("text", { x: lx, y: ly + 4, class: "keylabel", "text-anchor": "middle" }, g, name);
+        keys[name] = g;
+        fadeIn(g);
+      }
+      [["R1", 0], ["R2", 90], ["R3", 180], ["R4", 270]].forEach(([n, d]) => {
+        const [x, y] = at(d);
+        box(n, x, y, { title: n, lines: ["—"], w: 74 });
+      });
+      key("张三", 45); key("李四", 140); key("王五", 230); key("赵六", 320);
+      await say("补救", "一致性哈希：机器和购物车都按哈希值放到一个环上，每个购物车归顺时针方向的下一台机器。");
+      setLine("R2", 0, "张三", "info"); setLine("R3", 0, "李四", "info");
+      setLine("R4", 0, "王五", "info"); setLine("R1", 0, "赵六", "info");
+      await wait(1200);
+      // R5 sits on the ring at 70 degrees; its box goes outside, joined by a short line.
+      const [d5x, d5y] = at(70);
+      const [x5, y5] = [cx + 175 * Math.sin(70 * Math.PI / 180), cy - 175 * Math.cos(70 * Math.PI / 180)];
+      el("line", { x1: d5x, y1: d5y, x2: x5, y2: y5, class: "ring" }, L.back);
+      el("circle", { cx: d5x, cy: d5y, r: 5, class: "key" }, L.back);
+      box("R5", x5, y5, { title: "R5（新）", lines: ["—"], w: 86, kind: "server new" });
+      await say("说明", "加一台 R5，放在环上 R1 和 R2 之间：");
+      await msg("R2", "R5", "张三的购物车");
+      setLine("R2", 0, "—"); setLine("R5", 0, "张三", "good");
+      await say("说明", "只有 R1 到 R5 这一小段要搬，别的购物车都不动。机器越多，每次加减搬的越少。");
+      note("q", cx, cy + 5, "扣库存、付款没法事后合并", "next");
+      await next(6);
+    },
+
+    // A7: the few operations that need consensus, lose ⑤
+    async () => {
+      client("z", 70, 90, "张三", "买牙刷");
+      client("l", 70, 280, "李四", "买牙刷");
+      box("I1", 330, 90, { title: "库存副本 1", lines: ["牙刷 剩 1"], w: 150 });
+      box("I2", 330, 280, { title: "库存副本 2", lines: ["牙刷 剩 1"], w: 150 });
+      await say("问题", "最后一支牙刷，张三和李四同时下单。要是库存也按可用优先，各写各的：");
+      await both(msg("z", "I1", "扣 1"), msg("l", "I2", "扣 1"));
+      setLine("I1", 0, "牙刷 剩 0", "info"); setLine("I2", 0, "牙刷 剩 0", "info");
+      await both(msg("I1", "z", "成功", { kind: "rep" }), msg("I2", "l", "成功", { kind: "rep" }));
+      await both(msg("I1", "I2", "同步"), msg("I2", "I1", "同步"));
+      setLine("I1", 0, "牙刷 剩 -1", "bad"); setLine("I2", 0, "牙刷 剩 -1", "bad");
+      note("q", 330, 185, "卖超了：没法事后合并", "bad");
+      loseG(7);
+      await say("丢掉", "⑤ 一把锁防并发：要一支牙刷只卖一次，两台副本得交接一把锁。“我放了”可能丢（引理甲），“我拿到了”对方也不确定（引理乙）。精确版：锁能解两方共识 [9]，而共识在这种网络里没有保证 [8]。");
+      clearStage();
+      client("z", 70, 90, "张三", "买牙刷");
+      client("l", 70, 280, "李四", "买牙刷");
+      box("K", 330, 185, { title: "库存（共识组）", lines: ["牙刷 剩 1"], w: 170, kind: "server leader" });
+      await say("补救", "只把这几种操作交给共识：库存放进一个共识组（底下是 Raft 或锁服务 [10]），扣减排成一个顺序。");
+      await msg("z", "K", "扣 1");
+      setLine("K", 0, "牙刷 剩 0", "good");
+      await msg("K", "z", "成功", { kind: "rep" });
+      await msg("l", "K", "扣 1");
+      await msg("K", "l", "卖完了", { kind: "bad" });
+      await say("说明", "一致优先在第 5 步就请出共识，管所有写入；这里到第 7 步才请出来，只管扣库存、付款这几种。购物车本身照旧可用优先。");
+      note("q", 330, 260, "机器和调用变多，慢节点影响面变大", "next");
+      await next(7);
+    },
+
+    // A8: same as the consistency-first route
+    async () => {
+      await say("说明", "第 8 到 10 步，两条路线几乎一样。先看过载：同样分不清慢和坏，只能等、只能重试（引理甲）。下面用一致优先路线的同一段演示：");
+      await BOOK[8]();
+    },
+
+    // A9: testing: check convergence, not linearizability
+    async () => {
+      box("K", 240, 40, { title: "检查器：停止写入后，副本最终应一致", kind: "checker" });
+      box("R1", 90, 180, { title: "R1", lines: ["牙膏 牙刷"], w: 130 });
+      box("R2", 240, 180, { title: "R2", lines: ["牙膏"], w: 120 });
+      box("R3", 390, 180, { title: "R3", lines: ["牙膏 毛巾"], w: 130 });
+      await say("问题", "bug 同样只在特定时机出现：事件的先后每次运行都不同（引理乙），丢失、延迟、宕机从接收方看一样（引理甲）。");
+      await say("说明", "但检查的东西不同。一致优先查“历史能不能排成单机顺序”；可用优先本来允许读到旧的，查的是：停止写入、网络恢复后，所有副本最终是否一样。");
+      await both(msg("R1", "R2", "牙膏 牙刷"), msg("R3", "R2", "牙膏 毛巾"));
+      setLine("R2", 0, "牙膏 毛巾", "bad");
+      await both(msg("R2", "R1", "牙膏 毛巾"), msg("R2", "R3", "牙膏 毛巾"));
+      setLine("R1", 0, "牙膏 毛巾", "bad");
+      box("K", 240, 40, { title: "检查器：牙刷丢了 ✗", kind: "checker bad" });
+      await say("问题", "合并代码有 bug：R2 同时收到两个并发版本，按时间戳只留了后到的那个，牙刷丢了。");
+      await say("补救", "确定性模拟按种子重放这场故障，想看几遍看几遍。修成按并集合并：");
+      setLine("R1", 0, "牙膏 牙刷"); setLine("R2", 0, "牙膏"); setLine("R3", 0, "牙膏 毛巾");
+      await both(msg("R1", "R2", "牙膏 牙刷"), msg("R3", "R2", "牙膏 毛巾"));
+      setLine("R2", 0, "牙膏 牙刷 毛巾", "good");
+      await both(msg("R2", "R1", "合并结果"), msg("R2", "R3", "合并结果"));
+      setLine("R1", 0, "牙膏 牙刷 毛巾", "good"); setLine("R3", 0, "牙膏 牙刷 毛巾", "good");
+      box("K", 240, 40, { title: "检查器：三份一致 ✓", kind: "checker good" });
+      note("n", 240, 270, "系统还要不断改动", "next");
+      await next(9);
+    },
+
+    // A10: change while running: old and new versions side by side
+    async () => {
+      box("R1", 110, 150, { title: "R1 · 旧版本", lines: ["牙膏"], w: 170 });
+      box("R2", 370, 150, { title: "R2 · 新版本", lines: ["牙膏"], w: 170, kind: "server new" });
+      client("z", 370, 300, "张三", "客户端");
+      await say("问题", "系统要一直改。升级只能一台一台换：所有机器同时切到新版本，就是同时进攻，做不到（引理乙）[3]。所以新旧版本必然同时在线。");
+      await say("问题", "新版本给购物车加了“优惠券”字段：");
+      await msg("z", "R2", "用券 #88");
+      setLine("R2", 0, "牙膏 · 券 #88", "good");
+      await msg("R2", "R1", "同步（带券）");
+      setLine("R1", 0, "牙膏（不认识券，丢掉）", "bad");
+      await msg("R1", "R2", "同步");
+      setLine("R2", 0, "牙膏", "bad");
+      note("n", 240, 230, "券没了", "bad");
+      await say("问题", "旧版本不认识新字段，读进来就丢掉，再同步回去，新版本写的券也没了。");
+      unnote("n");
+      setLine("R1", 0, "牙膏"); setLine("R2", 0, "牙膏 · 券 #88");
+      await msg("R2", "R1", "同步（带券）");
+      setLine("R1", 0, "牙膏 · ？（原样保留）", "good");
+      await msg("R1", "R2", "同步");
+      setLine("R2", 0, "牙膏 · 券 #88", "good");
+      await say("补救", "兼容的数据格式：旧版本保留不认识的字段，原样写回。加减机器则靠第 6 步的一致性哈希，只搬一小段。");
+      await say("说明", "这一切，同样在不停机的情况下完成。");
+    },
+
+    // A finale: both routes side by side
+    async () => {
+      el("image", { href: "ebook/images/routes.png", x: 118, y: 6, width: 244, height: 348 }, L.back);
+      await say("说明", "两条路线放在一起看：五个保证一个不少都丢了，每一个都能追到引理甲或乙 [1][2][3]；不同的是先后和补救。可用优先没有选主，③ 和 ④ 的先后互换，共识从第 5 步挪到第 7 步，只管少数操作 [11]。");
+      await say("说明", "所以十步不是唯一的路线：问题的集合由两将军问题决定；怎么分、怎么排、走哪条补救路线，由场景决定。");
+    },
+  ];
+  let SCENES = BOOK;
+  const LAST = BOOK.length - 1;  // both routes: steps 0-10 and the finale
 
   // ---------- running ----------
   async function run(i) {
@@ -768,11 +1067,11 @@
     clearStage();
     if (scene < LAST) head(scene);
     else {
-      capHead.textContent = "整条链";
+      capHead.textContent = R === D ? "整条链" : "两条路线对照";
       capList.innerHTML = "";
       cited.clear();
       showSources();
-      setChain(D.nodes.length);
+      setChain(R.nodes.length);
       pills[pills.length - 1].classList.add("cur");
     }
     try {
@@ -830,6 +1129,24 @@
     else if (e.key === "ArrowLeft") root.querySelector(".prev").click();
     else if (e.key === " ") { e.preventDefault(); playBtn.click(); }
   });
+
+  // Route switch: 一致优先 (the book) or 可用优先 (?route=avail).
+  const routeBtns = [...root.querySelectorAll(".route button")];
+  function setRoute(r) {
+    R = r === "avail" ? D.avail : D;
+    SCENES = r === "avail" ? AVAIL : BOOK;
+    routeBtns.forEach(b => b.classList.toggle("on", b.dataset.r === r));
+    pills.forEach((p, j) => {
+      const nd = R.nodes[j];
+      p.classList.toggle("lost", !!(nd && nd[3]));
+      p.title = nd ? `第 ${nd[0]} 步 · ${nd[1]}` : (R === D ? "整条链" : "两条路线对照");
+    });
+    const u = new URL(location.href);
+    if (r === "avail") u.searchParams.set("route", "avail"); else u.searchParams.delete("route");
+    history.replaceState(null, "", u);
+  }
+  routeBtns.forEach(b => (b.onclick = () => { setRoute(b.dataset.r); setPaused(false); run(0); }));
+  setRoute(new URLSearchParams(location.search).get("route") === "avail" ? "avail" : "book");
 
   setPaused(false);
   run(0);
