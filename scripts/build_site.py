@@ -203,7 +203,7 @@ def chain_page(chapters):
     <button class="prev">上一步</button><button class="play">暂停</button><button class="next">下一步</button><button class="again">本步重放</button>
   </div>
   <div class="cap-box" aria-live="polite"><div class="cap-head"></div><ul class="cap-list"></ul></div>
-  <p class="hint">键盘：← → 换一步，空格暂停。静态的链条图见 <a href="review.html">全书回顾</a>。</p>
+  <p class="hint">每一步放完会停下，点“下一步”再接着看。键盘：← → 换一步，空格暂停或继续。静态的链条图见 <a href="review.html">全书回顾</a>。</p>
 </div>
 <script>window.CHAIN = {json.dumps(data, ensure_ascii=False)};</script>
 <script src="assets/chain.js"></script>

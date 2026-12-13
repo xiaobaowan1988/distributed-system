@@ -650,19 +650,32 @@
     }
     try {
       await SCENES[scene]();
-      if (scene === LAST) { setPaused(true, true); return; }
-      await wait(2500);
-      if (t === token) run(scene + 1);
+      if (t === token) finished();
     } catch (e) {
       if (e !== ABORT) console.error(e);
     }
   }
 
-  function setPaused(p, ended) {
+  // A scene has played to the end: stop and wait for a click.
+  function finished() {
+    paused = false;
+    playBtn.dataset.state = "done";
+    const nextBtn = root.querySelector(".next");
+    if (scene >= LAST) {
+      playBtn.textContent = "从头重播";
+      nextBtn.classList.remove("ready");
+    } else {
+      playBtn.textContent = scene + 1 < LAST ? `播放第 ${scene + 1} 步` : "看整条链";
+      nextBtn.classList.add("ready");
+    }
+  }
+
+  function setPaused(p) {
     paused = p;
     svg.getAnimations({ subtree: true }).forEach(a => (p ? a.pause() : a.play()));
-    playBtn.textContent = !p ? "暂停" : ended ? "重播" : "继续";
-    playBtn.dataset.ended = ended ? "1" : "";
+    playBtn.textContent = p ? "继续" : "暂停";
+    playBtn.dataset.state = p ? "paused" : "playing";
+    root.querySelector(".next").classList.remove("ready");
   }
 
   pills.forEach((p, j) => (p.onclick = () => { setPaused(false); run(j); }));
@@ -670,7 +683,7 @@
   root.querySelector(".next").onclick = () => { setPaused(false); run(scene + 1); };
   root.querySelector(".again").onclick = () => { setPaused(false); run(scene); };
   playBtn.onclick = () => {
-    if (playBtn.dataset.ended) { setPaused(false); run(0); return; }
+    if (playBtn.dataset.state === "done") { setPaused(false); run(scene >= LAST ? 0 : scene + 1); return; }
     setPaused(!paused);
   };
   document.addEventListener("keydown", e => {
