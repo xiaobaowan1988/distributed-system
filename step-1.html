@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 步：请求发出去，没有回音 · 从零推导分布式系统的挑战</title>
+<meta name="description" content="第 1 步：请求发出去，没有回音">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">从零推导分布式系统的挑战</a>
+  <nav class="links"><a href="ebook/%E4%BB%8E%E9%9B%B6%E6%8E%A8%E5%AF%BC%E5%88%86%E5%B8%83%E5%BC%8F%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%8C%91%E6%88%98.epub">EPUB</a><a href="https://github.com/xiaobaowan1988/distributed-system">GitHub</a></nav>
+  <button class="menu" aria-label="目录" onclick="document.body.classList.toggle('open')">目录</button>
+</header>
+<div class="layout">
+<aside class="toc"><ol>
+<li><a href="preface.html">写在前面</a></li>
+<li><a href="step-0.html"><span class="n">0</span>一台机器，一切都很简单</a></li>
+<li class="current"><a href="step-1.html"><span class="n">1</span>请求发出去，没有回音</a></li>
+<li><a href="step-2.html"><span class="n">2</span>机器坏了，于是多存几份</a></li>
+<li><a href="step-3.html"><span class="n">3</span>主机没响应了，换谁当主机？</a></li>
+<li><a href="step-4.html"><span class="n">4</span>每台机器都有自己的时钟</a></li>
+<li><a href="step-5.html"><span class="n">5</span>让所有机器对同一个顺序达成一致</a></li>
+<li><a href="step-6.html"><span class="n">6</span>网络断开时，只能二选一（CAP）</a></li>
+<li><a href="step-7.html"><span class="n">7</span>数据太多，拆开存（分片与分布式事务）</a></li>
+<li><a href="step-8.html"><span class="n">8</span>一个服务变慢，拖垮整个系统</a></li>
+<li><a href="step-9.html"><span class="n">9</span>bug 只偶尔出现，怎么找、怎么测？</a></li>
+<li><a href="step-10.html"><span class="n">10</span>系统在运行中不断变化</a></li>
+<li><a href="review.html">全书回顾</a></li>
+<li><a href="appendix.html">附录：代码导读</a></li>
+</ol></aside>
+<main>
+<article class="chapter"><p class="kicker">第 1 步 · <span class="tag lost">丢掉</span>结果是确定的</p><h1>请求发出去，没有回音</h1>
+<h2 id="场景">场景</h2>
+<p>现在有两台机器：</p>
+<ul>
+<li><strong>A</strong>：接待用户的前台服务</li>
+<li><strong>B</strong>：保存余额的账户服务</li>
+</ul>
+<p>用户在 A 上点了“张三付款 30 元”，A 通过网络给 B 发了一条请求：</p>
+<pre><code>A → B：请从张三账户扣 30 元</code></pre>
+<p>A 等了 5 秒<strong>，没收到任何回复</strong>。</p>
+<h2 id="丢掉的保证">丢掉的保证</h2>
+<p>第 0 步的<strong>保证 1：结果是确定的</strong>，在这里没了。</p>
+<p>单机调用函数，要么返回，要么程序崩溃。走网络调用，多了第三种结局<strong>：不知道</strong>。</p>
+<p>没收到回复，背后其实有四种可能，而 A
+站在自己这边<strong>，完全分不清是哪种</strong>：</p>
+<ol type="1">
+<li><strong>请求在路上丢了</strong>，B 根本没收到。钱没扣。</li>
+<li><strong>B 收到了，但还没处理就宕机了</strong>。钱没扣。</li>
+<li><strong>B 扣完了钱，回复在路上丢了</strong>。钱已经扣了。</li>
+<li><strong>B 很忙，还在处理中，只是慢</strong>。钱待会儿会扣。</li>
+</ol>
+<p>A 能看到的只有一件事<strong>：超时了</strong>。</p>
+<h2 id="最直接的办法重试">最直接的办法：重试</h2>
+<p>A 想：没回音就再发一次。</p>
+<ul>
+<li>如果是情况 1、2，重试正好补上。</li>
+<li>如果是情况 3、4<strong>，钱就被扣了两次</strong>。</li>
+</ul>
+<p>不重试也不行：遇到情况
+1、2，用户付了款，钱却没扣，订单就挂在那儿了。</p>
+<p><strong>重试有风险，不重试也有风险。</strong></p>
+<h2
+id="补救让操作可以安全地重复执行幂等">补救：让操作可以安全地重复执行（幂等）</h2>
+<p>思路是：既然重试躲不开，那就让<strong>同一个请求执行多少次，效果都和执行一次一样</strong>。这种性质叫<strong>幂等</strong>。</p>
+<p>具体做法：A 给每个请求编一个唯一编号。</p>
+<pre><code>A → B：请求 #7f3a：从张三账户扣 30 元</code></pre>
+<p>B 记下处理过的编号：</p>
+<pre><code>收到 #7f3a：
+  编号表里已经有 #7f3a
+    → 不再扣钱，直接回复上次的结果
+  否则
+    → 扣 30 元，把 #7f3a 和结果记进编号表</code></pre>
+<p>这样 A
+就可以放心地一直重试，直到收到回复为止。重试得再多，钱也只扣一次。</p>
+<blockquote>
+<p>生活中的例子：网上付款时连点两次“支付”，通常不会被扣两次钱，因为订单号就是这个唯一编号。</p>
+</blockquote>
+<h2 id="补救带来的新问题">补救带来的新问题</h2>
+<ol type="1">
+<li><strong>编号表要保存多久</strong>？永久保存会越积越多；删早了，迟到的重试又会被当成新请求。</li>
+<li><strong>“扣钱”和“记编号”必须一起成功</strong>。如果扣完钱、还没记编号就宕机，重启后会再扣一次。所以这两件事得在同一个事务里完成。</li>
+<li><strong>有些操作天生不好做成幂等</strong>，比如“发一封邮件”“调用第三方支付”，只能靠对方也支持去重编号。</li>
+</ol>
+<h2 id="在代码里">在代码里</h2>
+<ul>
+<li><a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/session"><code>internal/session</code></a>：服务端的“编号表”。</li>
+<li><a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/client"><code>internal/client</code></a>：客户端。它一次只发一个请求，每个请求带
+<code>(Client, Seq)</code>，超时后可以选择三种做法：不重试、当成新请求重发、用同一个编号重发。</li>
+</ul>
+<p>服务端收到请求先查编号表：</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode go"><code class="sourceCode go"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">func</span> <span class="op">(</span>t <span class="op">*</span>Table<span class="op">)</span> Check<span class="op">(</span>client <span class="dt">string</span><span class="op">,</span> seq <span class="dt">uint64</span><span class="op">,</span> age time<span class="op">.</span>Duration<span class="op">)</span> <span class="op">(</span>Status<span class="op">,</span> <span class="op">*</span>msg<span class="op">.</span>Response<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    e<span class="op">,</span> ok <span class="op">:=</span> t<span class="op">.</span>clients<span class="op">[</span>client<span class="op">]</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">switch</span> <span class="op">{</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    <span class="cf">case</span> <span class="op">!</span>ok <span class="op">&amp;&amp;</span> t<span class="op">.</span>TTL <span class="op">&gt;</span> <span class="dv">0</span> <span class="op">&amp;&amp;</span> age <span class="op">&gt;</span> t<span class="op">.</span>TTL<span class="op">/</span><span class="dv">2</span><span class="op">:</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> Expired<span class="op">,</span> <span class="ot">nil</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">case</span> <span class="op">!</span>ok <span class="op">||</span> seq <span class="op">&gt;</span> e<span class="op">.</span>Seq<span class="op">:</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> Fresh<span class="op">,</span> <span class="ot">nil</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">case</span> seq <span class="op">==</span> e<span class="op">.</span>Seq<span class="op">:</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>        r <span class="op">:=</span> e<span class="op">.</span>Resp</span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> Duplicate<span class="op">,</span> <span class="op">&amp;</span>r</span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">default</span><span class="op">:</span></span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> Stale<span class="op">,</span> <span class="ot">nil</span></span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>因为客户端一次只发一个请求，编号表只需记住每个客户端<strong>最后一个</strong>请求的编号和答复，不会无限增长。</p>
+<p>“编号表保存多久”这个问题，代码是这样回答的：表项在 TTL
+内没有动静就删掉；重试的请求带上
+<code>Age</code>，也就是距第一次发送过了多久。如果服务端已经不认识这个客户端，而
+<code>Age</code> 又超过了 TTL
+的一半，这个请求就<strong>可能</strong>在很久以前执行过、只是被忘了，服务端不敢执行，回复
+<code>session_expired</code>，让客户端知道结果未知。</p>
+<p>“扣钱和记编号必须一起成功”：从第 5
+步开始，两者是同一条日志的执行结果，天然一起生效。编号表也随日志复制到每台副本，换了主机也不会忘。</p>
+<h2 id="跑一跑">跑一跑</h2>
+<p><code>go run ./cmd/sim -step 1</code>：</p>
+<pre><code>张三有 1000 元。客户端依次发 50 笔“取 10 元”，网络随机丢掉 20% 的消息（请求和回复都可能丢）。
+正确结果应是余额 500。
+
+-- 做法一：超时就放弃，不重试 --
+  成功 37，不知道结果 13，失败 0；服务端实际执行了 43 次；最终余额 570。
+  13 笔“不知道结果”里，有 6 笔其实执行了（回复丢了），7 笔没执行（请求丢了）。客户端分不清。
+
+-- 做法二：超时就重发，每次都当成新请求 --
+  成功 50，不知道结果 0，失败 0；服务端实际执行了 59 次；最终余额 410。
+  客户端以为只取了 50 笔，服务端却执行了 59 次：回复丢失的那些被重复扣款，多扣了 90 元。
+
+-- 做法三：超时就重发，带同一个请求编号，服务端去重 --
+  成功 50，不知道结果 0，失败 0；服务端实际执行了 50 次；最终余额 500。
+  重复的请求被认出来，直接返回上次的结果：每笔恰好执行一次。</code></pre>
+<h2 id="本章要点">本章要点</h2>
+<ul>
+<li>网络调用有三种结局<strong>：成功、失败、不知道</strong>。最麻烦的就是“不知道”。</li>
+<li>超时只能说明<strong>没收到回复</strong>，不能说明<strong>对方没执行</strong>。</li>
+<li>想安全重试，靠的是<strong>幂等</strong>加<strong>唯一请求编号</strong>。</li>
+</ul>
+<p><strong>下一步</strong>：B
+不是网络丢包，而是机器彻底坏了，硬盘也报废了。余额全没了，怎么办？</p>
+</article>
+<nav class="pager"><a class="prev" href="step-0.html"><small>上一章</small>第 0 步：一台机器，一切都很简单</a><a class="next" href="step-2.html"><small>下一章</small>第 2 步：机器坏了，于是多存几份</a></nav>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>附录：代码导读 · 从零推导分布式系统的挑战</title>
+<meta name="description" content="附录：代码导读">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">从零推导分布式系统的挑战</a>
+  <nav class="links"><a href="ebook/%E4%BB%8E%E9%9B%B6%E6%8E%A8%E5%AF%BC%E5%88%86%E5%B8%83%E5%BC%8F%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%8C%91%E6%88%98.epub">EPUB</a><a href="https://github.com/xiaobaowan1988/distributed-system">GitHub</a></nav>
+  <button class="menu" aria-label="目录" onclick="document.body.classList.toggle('open')">目录</button>
+</header>
+<div class="layout">
+<aside class="toc"><ol>
+<li><a href="preface.html">写在前面</a></li>
+<li><a href="step-0.html"><span class="n">0</span>一台机器，一切都很简单</a></li>
+<li><a href="step-1.html"><span class="n">1</span>请求发出去，没有回音</a></li>
+<li><a href="step-2.html"><span class="n">2</span>机器坏了，于是多存几份</a></li>
+<li><a href="step-3.html"><span class="n">3</span>主机没响应了，换谁当主机？</a></li>
+<li><a href="step-4.html"><span class="n">4</span>每台机器都有自己的时钟</a></li>
+<li><a href="step-5.html"><span class="n">5</span>让所有机器对同一个顺序达成一致</a></li>
+<li><a href="step-6.html"><span class="n">6</span>网络断开时，只能二选一（CAP）</a></li>
+<li><a href="step-7.html"><span class="n">7</span>数据太多，拆开存（分片与分布式事务）</a></li>
+<li><a href="step-8.html"><span class="n">8</span>一个服务变慢，拖垮整个系统</a></li>
+<li><a href="step-9.html"><span class="n">9</span>bug 只偶尔出现，怎么找、怎么测？</a></li>
+<li><a href="step-10.html"><span class="n">10</span>系统在运行中不断变化</a></li>
+<li><a href="review.html">全书回顾</a></li>
+<li class="current"><a href="appendix.html">附录：代码导读</a></li>
+</ol></aside>
+<main>
+<article class="chapter"><h1>附录：代码导读</h1>
+<h2 id="目录">目录</h2>
+<pre><code>cmd/sim              运行各步演示
+internal/msg         所有网络消息
+internal/actor       节点接口：Receive、Tick、Env
+internal/sim         确定性模拟器
+internal/ledger      第 0 步：余额状态机
+internal/session     第 1 步：编号表
+internal/client      客户端：找组、找主机、重试、读己之写
+internal/replication 第 2、3 步：主备复制与故障切换
+internal/clock       第 4 步：各种时钟与租约
+internal/raft        第 5、10 步：Raft
+internal/server      第 5、7、8、10 步：服务节点与状态机
+internal/apstore     第 6 步：CRDT 与 gossip
+internal/shard       第 7 步：槽与分片表
+internal/resilience  第 8 步：退避、重试预算、熔断、限流
+internal/check       第 9 步：线性一致性检查器
+internal/obs         第 9 步：trace 与指标
+internal/codec       第 10 步：兼容演进的编解码
+internal/config      第 10 步：配置校验
+internal/scenario    每一章的演示，stepN.go</code></pre>
+<p>建议的阅读顺序：先看
+<a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/scenario/step0_1.go"><code>internal/scenario/step0_1.go</code></a>，了解演示是怎么搭起来的；再按章节顺序看对应的包；最后看
+<a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/server"><code>internal/server</code></a>，它把前面的部件组装成了完整的服务。</p>
+<h2 id="一个请求的旅程">一个请求的旅程</h2>
+<p>张三给李四转账 30 元，两人不在同一个分片：</p>
+<ol type="1">
+<li>客户端用分片表算出张三所在的组，把请求发给它记得的主机，带上编号。</li>
+<li>收到 <code>not_leader</code>，就按回复里的提示换一台；收到
+<code>wrong_group</code>，就去元数据组取新的分片表。</li>
+<li>主机把请求写进日志，发给组里其他机器；多数派存好后提交。</li>
+<li>每台机器按日志顺序执行：查编号表，扣张三的钱，锁住张三，记下事务。</li>
+<li>主机向李四所在的组发“准备”；那边写日志、锁住李四、投赞成票。</li>
+<li>主机把“提交”写进日志，回复客户端，并通知李四那边入账、解锁。</li>
+<li>任何一步丢了消息，都会定时重发；任何一台机器宕机，它的同伴记得做到了哪一步。</li>
+</ol>
+<h2 id="有意简化的地方">有意简化的地方</h2>
+<p>这是一个用来说明原理的系统，生产系统还需要补上：</p>
+<ul>
+<li><strong>网络</strong>：只有模拟网络。actor
+接口和消息格式已经为真实传输做好准备，但没有 TCP 传输层和守护进程。</li>
+<li><strong>存储</strong>：Raft 的日志在内存里，没有写盘和
+fsync，也没有日志压缩和快照。</li>
+<li><strong>成员变更</strong>：一次变一台，没有联合共识，也没有只同步、不投票的
+learner 阶段。</li>
+<li><strong>事务</strong>：跨组事务只支持两个账户的转账，没有实现
+Saga。</li>
+<li><strong>编号表</strong>：每个客户端只记最后一个请求，所以客户端必须一次只发一个请求。</li>
+</ul>
+<h2 id="延伸阅读">延伸阅读</h2>
+<p>建议按这个顺序阅读：</p>
+<ol type="1">
+<li>《数据密集型应用系统设计》（Designing Data-Intensive
+Applications，简称 DDIA）</li>
+<li>Raft 论文：In Search of an Understandable Consensus Algorithm</li>
+<li>Dynamo 论文：Amazon’s Highly Available Key-value Store</li>
+<li>Spanner 论文：Google’s Globally-Distributed Database</li>
+<li>Jepsen 的系列文章（jepsen.io），以及 FoundationDB
+关于确定性模拟测试的介绍</li>
+</ol>
+</article>
+<nav class="pager"><a class="prev" href="review.html"><small>上一章</small>全书回顾</a><span></span></nav>
+</main>
+</div>
+</body>
+</html>

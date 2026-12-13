@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>从零推导分布式系统的挑战</title>
+<meta name="description" content="以一个账户余额服务为例，从单机出发，一步步推导分布式系统的挑战，每一步配一段能运行的 Go 代码。">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">从零推导分布式系统的挑战</a>
+  <nav class="links"><a href="ebook/%E4%BB%8E%E9%9B%B6%E6%8E%A8%E5%AF%BC%E5%88%86%E5%B8%83%E5%BC%8F%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%8C%91%E6%88%98.epub">EPUB</a><a href="https://github.com/xiaobaowan1988/distributed-system">GitHub</a></nav>
+  <button class="menu" aria-label="目录" onclick="document.body.classList.toggle('open')">目录</button>
+</header>
+<div class="layout">
+<aside class="toc"><ol>
+<li><a href="preface.html">写在前面</a></li>
+<li><a href="step-0.html"><span class="n">0</span>一台机器，一切都很简单</a></li>
+<li><a href="step-1.html"><span class="n">1</span>请求发出去，没有回音</a></li>
+<li><a href="step-2.html"><span class="n">2</span>机器坏了，于是多存几份</a></li>
+<li><a href="step-3.html"><span class="n">3</span>主机没响应了，换谁当主机？</a></li>
+<li><a href="step-4.html"><span class="n">4</span>每台机器都有自己的时钟</a></li>
+<li><a href="step-5.html"><span class="n">5</span>让所有机器对同一个顺序达成一致</a></li>
+<li><a href="step-6.html"><span class="n">6</span>网络断开时，只能二选一（CAP）</a></li>
+<li><a href="step-7.html"><span class="n">7</span>数据太多，拆开存（分片与分布式事务）</a></li>
+<li><a href="step-8.html"><span class="n">8</span>一个服务变慢，拖垮整个系统</a></li>
+<li><a href="step-9.html"><span class="n">9</span>bug 只偶尔出现，怎么找、怎么测？</a></li>
+<li><a href="step-10.html"><span class="n">10</span>系统在运行中不断变化</a></li>
+<li><a href="review.html">全书回顾</a></li>
+<li><a href="appendix.html">附录：代码导读</a></li>
+</ol></aside>
+<main>
+
+<section class="hero">
+  <h1>从零推导分布式系统的挑战</h1>
+  <p class="sub">从一台机器出发，十步推导出一个分布式系统；每一步都有一段能运行的 Go 代码。</p>
+  <p class="lead">一个保存账户余额的服务。单机白送了四个保证：结果确定、只有一个时钟、读到的就是最新的、一把锁防并发。
+  变成分布式系统以后，它们一个个消失；补回它们的办法各有代价，而这些代价又引出新的问题。</p>
+  <p class="actions">
+    <a class="button primary" href="preface.html">开始阅读</a>
+    <a class="button" href="ebook/%E4%BB%8E%E9%9B%B6%E6%8E%A8%E5%AF%BC%E5%88%86%E5%B8%83%E5%BC%8F%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%8C%91%E6%88%98.epub">下载 EPUB</a>
+    <a class="button" href="https://github.com/xiaobaowan1988/distributed-system">查看代码</a>
+  </p>
+</section>
+<section>
+  <h2>一环扣一环</h2>
+  <p class="legend"><span class="tag lost">丢掉</span>丢掉一个单机保证　<span class="tag cost">代价</span>上一步补救带来的新问题</p>
+  <div class="cards">
+<a class="card" href="step-0.html">
+  <span class="num">0</span>
+  <span class="ct">一台机器，一切都很简单</span>
+  <span class="cm"><span class="tag ">起点</span>单机白送的四个保证</span>
+</a>
+<a class="card" href="step-1.html">
+  <span class="num">1</span>
+  <span class="ct">请求发出去，没有回音</span>
+  <span class="cm"><span class="tag lost">丢掉</span>结果是确定的</span>
+</a>
+<a class="card" href="step-2.html">
+  <span class="num">2</span>
+  <span class="ct">机器坏了，于是多存几份</span>
+  <span class="cm"><span class="tag lost">丢掉</span>读到的就是最新的</span>
+</a>
+<a class="card" href="step-3.html">
+  <span class="num">3</span>
+  <span class="ct">主机没响应了，换谁当主机？</span>
+  <span class="cm"><span class="tag cost">代价</span>一切依赖唯一的主机</span>
+</a>
+<a class="card" href="step-4.html">
+  <span class="num">4</span>
+  <span class="ct">每台机器都有自己的时钟</span>
+  <span class="cm"><span class="tag lost">丢掉</span>只有一个时钟</span>
+</a>
+<a class="card" href="step-5.html">
+  <span class="num">5</span>
+  <span class="ct">让所有机器对同一个顺序达成一致</span>
+  <span class="cm"><span class="tag cost">代价</span>排不出全局顺序</span>
+</a>
+<a class="card" href="step-6.html">
+  <span class="num">6</span>
+  <span class="ct">网络断开时，只能二选一（CAP）</span>
+  <span class="cm"><span class="tag cost">代价</span>共识要凑够多数派</span>
+</a>
+<a class="card" href="step-7.html">
+  <span class="num">7</span>
+  <span class="ct">数据太多，拆开存（分片与分布式事务）</span>
+  <span class="cm"><span class="tag lost">丢掉</span>一把锁防并发</span>
+</a>
+<a class="card" href="step-8.html">
+  <span class="num">8</span>
+  <span class="ct">一个服务变慢，拖垮整个系统</span>
+  <span class="cm"><span class="tag cost">代价</span>机器和调用变多</span>
+</a>
+<a class="card" href="step-9.html">
+  <span class="num">9</span>
+  <span class="ct">bug 只偶尔出现，怎么找、怎么测？</span>
+  <span class="cm"><span class="tag cost">代价</span>机制叠加，bug 难找</span>
+</a>
+<a class="card" href="step-10.html">
+  <span class="num">10</span>
+  <span class="ct">系统在运行中不断变化</span>
+  <span class="cm"><span class="tag cost">代价</span>系统要不停地改</span>
+</a>
+  </div>
+</section>
+<section class="run">
+  <h2>边读边跑</h2>
+  <p>每章都有“在代码里”和“跑一跑”两节。模拟器是确定性的：同一个种子，网络、宕机、时钟都一模一样。</p>
+<pre><code>git clone https://github.com/xiaobaowan1988/distributed-system
+cd distributed-system
+go run ./cmd/sim -step 5     # 运行第 5 步的演示
+go test ./...                # 每一步都用 20 个种子检查</code></pre>
+  <p>还有 <a href="review.html">全书回顾</a> 和 <a href="appendix.html">代码导读</a>。</p>
+</section>
+
+</main>
+</div>
+</body>
+</html>

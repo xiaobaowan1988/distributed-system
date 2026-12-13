@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 3 步：主机没响应了，换谁当主机？ · 从零推导分布式系统的挑战</title>
+<meta name="description" content="第 3 步：主机没响应了，换谁当主机？">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">从零推导分布式系统的挑战</a>
+  <nav class="links"><a href="ebook/%E4%BB%8E%E9%9B%B6%E6%8E%A8%E5%AF%BC%E5%88%86%E5%B8%83%E5%BC%8F%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%8C%91%E6%88%98.epub">EPUB</a><a href="https://github.com/xiaobaowan1988/distributed-system">GitHub</a></nav>
+  <button class="menu" aria-label="目录" onclick="document.body.classList.toggle('open')">目录</button>
+</header>
+<div class="layout">
+<aside class="toc"><ol>
+<li><a href="preface.html">写在前面</a></li>
+<li><a href="step-0.html"><span class="n">0</span>一台机器，一切都很简单</a></li>
+<li><a href="step-1.html"><span class="n">1</span>请求发出去，没有回音</a></li>
+<li><a href="step-2.html"><span class="n">2</span>机器坏了，于是多存几份</a></li>
+<li class="current"><a href="step-3.html"><span class="n">3</span>主机没响应了，换谁当主机？</a></li>
+<li><a href="step-4.html"><span class="n">4</span>每台机器都有自己的时钟</a></li>
+<li><a href="step-5.html"><span class="n">5</span>让所有机器对同一个顺序达成一致</a></li>
+<li><a href="step-6.html"><span class="n">6</span>网络断开时，只能二选一（CAP）</a></li>
+<li><a href="step-7.html"><span class="n">7</span>数据太多，拆开存（分片与分布式事务）</a></li>
+<li><a href="step-8.html"><span class="n">8</span>一个服务变慢，拖垮整个系统</a></li>
+<li><a href="step-9.html"><span class="n">9</span>bug 只偶尔出现，怎么找、怎么测？</a></li>
+<li><a href="step-10.html"><span class="n">10</span>系统在运行中不断变化</a></li>
+<li><a href="review.html">全书回顾</a></li>
+<li><a href="appendix.html">附录：代码导读</a></li>
+</ol></aside>
+<main>
+<article class="chapter"><p class="kicker">第 3 步 · <span class="tag cost">代价</span>一切依赖唯一的主机</p><h1>主机没响应了，换谁当主机？</h1>
+<h2 id="场景">场景</h2>
+<p>所有写入都经过主机 B1。现在 B1 突然没有响应了。</p>
+<p>没有主机，所有转账都做不了，所以必须让一台副本（比如
+B2）接替它。这个过程叫<strong>故障切换（Failover）</strong>。</p>
+<p>切换分两步：先<strong>判断</strong> B1
+是不是真的坏了，再<strong>选出</strong>新的主机。两步都有坑。</p>
+<h2 id="坑-1怎么判断主机坏了">坑 1：怎么判断主机坏了？</h2>
+<p>常见做法是<strong>心跳</strong>：B1
+每秒给其他机器发一句“我还活着”，超过一定时间没收到，就认为它挂了。</p>
+<p>问题是<strong>，这个时间设成多少？</strong></p>
+<ul>
+<li><strong>太短（比如 1 秒）</strong>：B1
+只是网络抖了一下，或者正好在做一次耗时的内存回收卡了 2
+秒，就被误判成挂了。</li>
+<li><strong>太长（比如 60 秒）</strong>：B1 真坏了，整个系统要白白停摆
+60 秒。</li>
+</ul>
+<p>根据第 1
+步，“挂了”和“卡住”从外面看一模一样<strong>，没有完美的超时时间</strong>。</p>
+<h2 id="坑-2脑裂两个主机同时在写">坑 2：脑裂，两个主机同时在写</h2>
+<p>假设 B1 只是卡住了 10 秒，被误判为挂了：</p>
+<pre><code>10:00:00 B1 卡住（在做内存回收）
+10:00:05 B2、B3 收不到心跳
+         → B2 当选新主机
+10:00:06 B2 接收写入：
+         张三余额 100 → 70
+10:00:10 B1 缓过来了，不知道自己被替换
+         继续接收写入：
+         张三余额 100 → 50</code></pre>
+<p>现在<strong>两台机器都认为自己是主机</strong>，各自接收写入，数据互相矛盾。这叫<strong>脑裂（Split
+Brain）</strong>，是分布式系统里最危险的情况之一。</p>
+<p>网络分区也会导致脑裂：</p>
+<pre><code> [ B1 ]  ✂ 网络断了 ✂  [ B2  B3 ]
+
+ B1：他们都挂了，我继续当主机
+ B2、B3：B1 挂了，我们选个新的</code></pre>
+<p>两边都没坏，只是互相看不见，各自都觉得自己是对的。</p>
+<h2 id="补救-1选主必须得到多数票">补救 1：选主必须得到多数票</h2>
+<p>规定<strong>：要当主机，必须得到超过半数机器的同意</strong>。3
+台里至少要 2 票，5 台里至少要 3 票。</p>
+<pre><code> [ B1 ]   ✂   [ B2  B3 ]
+  1 票           2 票
+  不够半数        够半数
+  不能当主机      可以选出主机</code></pre>
+<p>因为<strong>两个“多数”一定有交集</strong>，不可能同时有两个都拿到多数票的主机。这就是机器数通常取奇数（3、5、7）的原因。</p>
+<p>同理，写入也要多数派确认：被隔离在少数派一边的
+B1，它的写入凑不够多数，不会被确认成功。</p>
+<h2 id="补救-2给每一任主机一个递增的任期号">补救
+2：给每一任主机一个递增的“任期号”</h2>
+<p>多数票能保证同一时刻只<strong>选出</strong>一个主机，但挡不住<strong>旧主机不知道自己已经下台</strong>。</p>
+<p>办法是给每次选举编号，叫<strong>任期号</strong>（Raft 里叫 term，也叫
+epoch 或防护令牌）：</p>
+<pre><code>B1 是第 1 任主机
+B2 当选，成为第 2 任主机
+存储节点记住：见过的最大任期号是 2
+
+B1 缓过来，发来写入（带着任期号 1）
+存储节点：1 &lt; 2，你已经过期 → 拒绝
+B1 发现自己过期，自动退位</code></pre>
+<p>关键在于<strong>：不靠旧主机自觉，而是由接收方检查任期号</strong>。</p>
+<h2 id="补救-3租约lease">补救 3：租约（Lease）</h2>
+<p>给主机发一张<strong>有期限的“执照”</strong>：</p>
+<ul>
+<li>主机拿到 10 秒的租约，这 10 秒内它是唯一的主机。</li>
+<li>要继续当主机，就得在到期前续约。</li>
+<li>新主机必须<strong>等旧租约过期</strong>之后才能上任。</li>
+</ul>
+<h2 id="补救带来的新问题">补救带来的新问题</h2>
+<p>租约依赖一个前提<strong>：大家对“10 秒”的理解是一致的</strong>。</p>
+<ul>
+<li>B1 的时钟走得慢，以为租约还剩 3 秒，其实早过期了。</li>
+<li>B1 刚检查完“租约没过期”，就卡住了 15 秒，醒来接着写。</li>
+</ul>
+<p>所以租约最好<strong>和任期号一起用</strong>：租约让旧主机尽早自觉退位，任期号负责最后把关。</p>
+<h2 id="在代码里">在代码里</h2>
+<p>故障切换也在 <a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/replication"><code>internal/replication</code></a>，由
+<code>Failover</code> 和 <code>Fencing</code> 两个开关控制：</p>
+<ul>
+<li>只开
+<code>Failover</code>：副本收不到心跳，就把自己升为主机（天真的做法）。</li>
+<li>再开
+<code>Fencing</code>：要多数票才能上任，每任主机有递增的纪元号（epoch），副本拒绝旧纪元的主机。</li>
+</ul>
+<p>副本收到复制请求，先比纪元号：</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode go"><code class="sourceCode go"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> r<span class="op">.</span>cfg<span class="op">.</span>Fencing <span class="op">&amp;&amp;</span> a<span class="op">.</span>Epoch <span class="op">&lt;</span> r<span class="op">.</span>Epoch <span class="op">{</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    send<span class="op">(</span>env<span class="op">,</span> from<span class="op">,</span> <span class="st">&quot;rep.ack&quot;</span><span class="op">,</span> ackMsg<span class="op">{</span>Epoch<span class="op">:</span> r<span class="op">.</span>Epoch<span class="op">,</span> Version<span class="op">:</span> r<span class="op">.</span>Version<span class="op">()})</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>旧主机从回复里看到更高的纪元号，就退位并从新主机同步数据。</p>
+<p>投票时，同一个纪元只投一次，而且只投给日志不比自己旧的候选人：</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode go"><code class="sourceCode go"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> v<span class="op">.</span>Epoch <span class="op">&lt;</span> r<span class="op">.</span>Epoch <span class="op">||</span> <span class="op">(</span>v<span class="op">.</span>Epoch <span class="op">==</span> r<span class="op">.</span>Epoch <span class="op">&amp;&amp;</span> r<span class="op">.</span>voted <span class="op">&gt;=</span> v<span class="op">.</span>Epoch<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="co">// 拒绝</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>upToDate <span class="op">:=</span> v<span class="op">.</span>LastEpoch <span class="op">&gt;</span> r<span class="op">.</span>lastEpoch<span class="op">()</span> <span class="op">||</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>    <span class="op">(</span>v<span class="op">.</span>LastEpoch <span class="op">==</span> r<span class="op">.</span>lastEpoch<span class="op">()</span> <span class="op">&amp;&amp;</span> v<span class="op">.</span>Version <span class="op">&gt;=</span> r<span class="op">.</span>Version<span class="op">())</span></span></code></pre></div>
+<p>这已经是第 5 步 Raft 的雏形。</p>
+<h2 id="跑一跑">跑一跑</h2>
+<p><code>go run ./cmd/sim -step 3</code>：</p>
+<pre><code>张三账户 100 元，r1 是主机。0.2 秒时网络把 r1 和客户端甲隔在一边，r2、r3 和客户端乙在另一边。
+1 秒时，甲找 r1 取 80 元，乙找 r2/r3 取 80 元。3 秒时网络恢复。
+
+-- 问题：简单的故障切换（第一个等不到心跳的副本直接接任） --
+隔离期间自认为是主机的：r1(任期 1)、r2(任期 2)、r3(任期 2)。
+两边都取款成功，共取出 160 元（账户只有 100 元）。
+网络恢复后各副本余额：r1=20 r2=100 r3=20，脑裂造成的分歧不会自己消失。
+
+-- 补救：多数派投票 + 任期号（副本拒绝旧任期的主机）+ 多数派确认 --
+隔离期间自认为是主机的：r1(任期 1)、r2(任期 3)（r1 还以为自己是主机，但它凑不够多数，写入得不到确认）。
+一共取出 80 元。甲的请求结果：insufficient_funds（网络恢复后它用同一编号重试，到了新主机，余额已不够）。
+网络恢复后各副本余额：r1=20 r2=20 r3=20，r1 看到更高的任期后让位并同步了新主机的数据。</code></pre>
+<h2 id="本章要点">本章要点</h2>
+<ul>
+<li>判断机器“挂了”只能靠超时，而<strong>超时本身就会误判</strong>。</li>
+<li>误判会导致<strong>脑裂</strong>：两个主机同时写入。</li>
+<li>防脑裂的三件武器<strong>：多数派投票、任期号、租约</strong>。</li>
+<li>这些机制合在一起，就是<strong>共识算法</strong>（Raft、Paxos）要解决的核心问题。</li>
+</ul>
+<p><strong>下一步</strong>：租约依赖时间，可每台机器的时钟都不一样。</p>
+</article>
+<nav class="pager"><a class="prev" href="step-2.html"><small>上一章</small>第 2 步：机器坏了，于是多存几份</a><a class="next" href="step-4.html"><small>下一章</small>第 4 步：每台机器都有自己的时钟</a></nav>
+</main>
+</div>
+</body>
+</html>

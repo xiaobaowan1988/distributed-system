@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 0 步：一台机器，一切都很简单 · 从零推导分布式系统的挑战</title>
+<meta name="description" content="第 0 步：一台机器，一切都很简单">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">从零推导分布式系统的挑战</a>
+  <nav class="links"><a href="ebook/%E4%BB%8E%E9%9B%B6%E6%8E%A8%E5%AF%BC%E5%88%86%E5%B8%83%E5%BC%8F%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%8C%91%E6%88%98.epub">EPUB</a><a href="https://github.com/xiaobaowan1988/distributed-system">GitHub</a></nav>
+  <button class="menu" aria-label="目录" onclick="document.body.classList.toggle('open')">目录</button>
+</header>
+<div class="layout">
+<aside class="toc"><ol>
+<li><a href="preface.html">写在前面</a></li>
+<li class="current"><a href="step-0.html"><span class="n">0</span>一台机器，一切都很简单</a></li>
+<li><a href="step-1.html"><span class="n">1</span>请求发出去，没有回音</a></li>
+<li><a href="step-2.html"><span class="n">2</span>机器坏了，于是多存几份</a></li>
+<li><a href="step-3.html"><span class="n">3</span>主机没响应了，换谁当主机？</a></li>
+<li><a href="step-4.html"><span class="n">4</span>每台机器都有自己的时钟</a></li>
+<li><a href="step-5.html"><span class="n">5</span>让所有机器对同一个顺序达成一致</a></li>
+<li><a href="step-6.html"><span class="n">6</span>网络断开时，只能二选一（CAP）</a></li>
+<li><a href="step-7.html"><span class="n">7</span>数据太多，拆开存（分片与分布式事务）</a></li>
+<li><a href="step-8.html"><span class="n">8</span>一个服务变慢，拖垮整个系统</a></li>
+<li><a href="step-9.html"><span class="n">9</span>bug 只偶尔出现，怎么找、怎么测？</a></li>
+<li><a href="step-10.html"><span class="n">10</span>系统在运行中不断变化</a></li>
+<li><a href="review.html">全书回顾</a></li>
+<li><a href="appendix.html">附录：代码导读</a></li>
+</ol></aside>
+<main>
+<article class="chapter"><p class="kicker">第 0 步 · <span class="tag ">起点</span>单机白送的四个保证</p><h1>一台机器，一切都很简单</h1>
+<h2 id="场景">场景</h2>
+<p>最开始，整个服务就是一台机器上的一个程序：</p>
+<pre><code>内存里一张表：
+  张三 → 100 元
+  李四 → 50 元
+
+转账(张三 → 李四, 30 元)：
+  加锁
+  张三 -= 30
+  李四 += 30
+  解锁</code></pre>
+<p>这么简单就能正确工作，是因为单机白送了你四个保证，平时你根本意识不到它们存在。</p>
+<h2 id="单机的四个保证">单机的四个保证</h2>
+<p><strong>保证
+1：结果是确定的</strong>。调用一个函数，要么它返回了，要么整个程序崩了。不存在“函数执行了一半，你却不知道它到底执行没有”的状态。</p>
+<p><strong>保证
+2：只有一个时钟</strong>。所有操作在同一台机器上发生，谁先谁后一清二楚。</p>
+<p><strong>保证
+3：读到的就是最新的</strong>。只有一份数据，放在内存里。刚写进去的值，下一行代码读出来一定是它。</p>
+<p><strong>保证
+4：加锁就能防止并发冲突</strong>。两个转账同时到来，用一把锁让它们排队执行，就不会算错。</p>
+<h2 id="为什么不一直用一台机器">为什么不一直用一台机器？</h2>
+<p>因为一台机器早晚会遇到三个问题：</p>
+<ol type="1">
+<li><strong>扛不住</strong>：用户多了，一台机器的
+CPU、内存、磁盘不够用。</li>
+<li><strong>会坏</strong>：机器一坏，服务就停了；硬盘一坏，数据就没了。</li>
+<li><strong>离得远</strong>：用户在全世界，都访问同一台机器，远处的用户就会很慢。</li>
+</ol>
+<p>解决办法只有一个<strong>：用多台机器，通过网络协作。</strong></p>
+<h2 id="在代码里">在代码里</h2>
+<p>单机版本在 <a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/ledger"><code>internal/ledger</code></a>。<code>Ledger</code>
+是一个普通的、确定性的状态机：</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode go"><code class="sourceCode go"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">func</span> <span class="op">(</span>l <span class="op">*</span>Ledger<span class="op">)</span> Transfer<span class="op">(</span>from<span class="op">,</span> to <span class="dt">string</span><span class="op">,</span> amount <span class="dt">int64</span><span class="op">)</span> <span class="op">(</span><span class="dt">int64</span><span class="op">,</span> <span class="dt">error</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="op">...</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> fb <span class="op">&lt;</span> amount <span class="op">{</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> fb<span class="op">,</span> msg<span class="op">.</span>ErrFunds</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    l<span class="op">.</span>balances<span class="op">[</span>from<span class="op">]</span> <span class="op">-=</span> amount</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    l<span class="op">.</span>balances<span class="op">[</span>to<span class="op">]</span> <span class="op">+=</span> amount</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> fb <span class="op">-</span> amount<span class="op">,</span> <span class="ot">nil</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p><code>Service</code>
+在外面包了一把锁，这就是“单机的四个保证”的全部代码。</p>
+<p>这一步的演示没有用模拟器，而是真的开 8
+个线程并发转账。线程谁先谁后每次都不一样，所以因余额不足被拒绝的笔数每次运行都可能不同，但总额永远不变：这正是那把锁的作用。</p>
+<p>这个 <code>Ledger</code>
+会一直用到最后：后面的每一步，都是把它复制、排序、拆分、搬家。分布式系统里的“状态”，说到底就是这样一个确定性的状态机，难的是让很多台机器上的它保持一致。</p>
+<h2 id="跑一跑">跑一跑</h2>
+<p><code>go run ./cmd/sim -step 0</code>：</p>
+<pre><code>4 个账户各 1000 元，总额 4000。8 个线程同时做 1000 笔随机转账，每笔都先加锁。
+完成 1000 笔（其中 53 笔因余额不足被拒绝），总额仍是 4000。</code></pre>
+<h2 id="本章要点">本章要点</h2>
+<p>一旦机器之间只能靠网络通信，上面那四个保证就会一个个消失。</p>
+<p>后面每一步都在走同一个循环：</p>
+<blockquote>
+<p>起点 → 出什么问题 → 怎么补救 → 补救带来什么新问题 →
+新问题成为下一步的起点</p>
+</blockquote>
+<p>起点有两种：</p>
+<ul>
+<li><strong>丢掉一个单机保证</strong>：只有四步是这样。第 1
+步丢掉“结果是确定的”，第 2 步丢掉“读到的就是最新的”，第 4
+步丢掉“只有一个时钟”，第 7 步丢掉“一把锁防并发”。</li>
+<li><strong>上一步补救的代价</strong>：其余六步都是这样。比如第 2
+步的复制依赖一台主机，于是有了第 3 步“主机没响应了怎么办”；第 5
+步的共识要凑够多数派，于是有了第 6 步“网络断开时少数派怎么办”。</li>
+</ul>
+<p>所以这十步是一条链，每一环都接在上一环的后面。全书回顾里会把整条链摆出来。</p>
+</article>
+<nav class="pager"><a class="prev" href="preface.html"><small>上一章</small>写在前面</a><a class="next" href="step-1.html"><small>下一章</small>第 1 步：请求发出去，没有回音</a></nav>
+</main>
+</div>
+</body>
+</html>

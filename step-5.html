@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 5 步：让所有机器对同一个顺序达成一致 · 从零推导分布式系统的挑战</title>
+<meta name="description" content="第 5 步：让所有机器对同一个顺序达成一致">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">从零推导分布式系统的挑战</a>
+  <nav class="links"><a href="ebook/%E4%BB%8E%E9%9B%B6%E6%8E%A8%E5%AF%BC%E5%88%86%E5%B8%83%E5%BC%8F%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%8C%91%E6%88%98.epub">EPUB</a><a href="https://github.com/xiaobaowan1988/distributed-system">GitHub</a></nav>
+  <button class="menu" aria-label="目录" onclick="document.body.classList.toggle('open')">目录</button>
+</header>
+<div class="layout">
+<aside class="toc"><ol>
+<li><a href="preface.html">写在前面</a></li>
+<li><a href="step-0.html"><span class="n">0</span>一台机器，一切都很简单</a></li>
+<li><a href="step-1.html"><span class="n">1</span>请求发出去，没有回音</a></li>
+<li><a href="step-2.html"><span class="n">2</span>机器坏了，于是多存几份</a></li>
+<li><a href="step-3.html"><span class="n">3</span>主机没响应了，换谁当主机？</a></li>
+<li><a href="step-4.html"><span class="n">4</span>每台机器都有自己的时钟</a></li>
+<li class="current"><a href="step-5.html"><span class="n">5</span>让所有机器对同一个顺序达成一致</a></li>
+<li><a href="step-6.html"><span class="n">6</span>网络断开时，只能二选一（CAP）</a></li>
+<li><a href="step-7.html"><span class="n">7</span>数据太多，拆开存（分片与分布式事务）</a></li>
+<li><a href="step-8.html"><span class="n">8</span>一个服务变慢，拖垮整个系统</a></li>
+<li><a href="step-9.html"><span class="n">9</span>bug 只偶尔出现，怎么找、怎么测？</a></li>
+<li><a href="step-10.html"><span class="n">10</span>系统在运行中不断变化</a></li>
+<li><a href="review.html">全书回顾</a></li>
+<li><a href="appendix.html">附录：代码导读</a></li>
+</ol></aside>
+<main>
+<article class="chapter"><p class="kicker">第 5 步 · <span class="tag cost">代价</span>排不出全局顺序</p><h1>让所有机器对同一个顺序达成一致</h1>
+<h2 id="场景">场景</h2>
+<p>张三的余额是 100 元。几乎同时来了两笔转账：甲扣 80 元，乙扣 50
+元。规则是<strong>余额不够就拒绝</strong>。</p>
+<pre><code>B1 先甲后乙：
+  100 - 80 = 20  成功
+  20 不够扣 50    乙被拒绝
+  最终余额 20
+
+B2 先乙后甲：
+  100 - 50 = 50  成功
+  50 不够扣 80    甲被拒绝
+  最终余额 50</code></pre>
+<p>两台副本执行的是<strong>同样的操作</strong>，只是<strong>顺序不同</strong>，结果就不一样了。</p>
+<h2 id="关键思路复制操作日志">关键思路：复制“操作日志”</h2>
+<blockquote>
+<p><strong>同样的初始状态 + 同样的操作 + 同样的顺序 =
+同样的结果</strong></p>
+</blockquote>
+<p>只要所有机器拿到<strong>一份一模一样、按顺序排好的操作清单（日志）</strong>，各自从头执行，结果就必然一致。</p>
+<pre><code>日志：
+  第 1 条：扣 80 元
+  第 2 条：扣 50 元
+  ……
+B1、B2、B3 都按日志依次执行
+→ 余额都是 20</code></pre>
+<p>这叫<strong>复制状态机</strong>。问题变成<strong>：怎么让所有机器对“日志第
+N 条是什么”达成一致</strong>？这就是<strong>共识问题</strong>。</p>
+<h2 id="用前几步的积木搭出共识raft-的思路">用前几步的积木搭出共识（Raft
+的思路）</h2>
+<p><strong>①
+一个主机负责排顺序</strong>。所有写请求都交给主机，由它决定每个操作排在第几条。只有一个人在排，就不会出现两种顺序。</p>
+<p><strong>② 多数派写好了，才算“提交”。</strong></p>
+<pre><code>主机 B1 收到“扣 80 元”：
+1. 写进自己的日志第 1 条（未提交）
+2. 发给 B2、B3
+3. B2 回复“我也存好了”
+   → 连同自己已有 2 台（多数）
+4. 第 1 条标记为“已提交”
+   执行它，回复用户“成功”
+5. 通知 B2、B3：第 1 条已提交</code></pre>
+<p><strong>③
+换主机时，新主机必须拥有全部已提交的日志</strong>。规则是<strong>：投票时，只投给日志不比自己旧的候选人。</strong></p>
+<p>为什么这就够了？</p>
+<ul>
+<li>已提交的日志<strong>，一定存在于多数机器上</strong>；</li>
+<li>新主机要当选，必须得到<strong>多数票</strong>；</li>
+<li><strong>两个多数一定有交集</strong>，交集里那台机器有这条日志，它不会投票给缺这条日志的候选人。</li>
+</ul>
+<p>所以已经告诉用户“成功”的操作，永远不会丢。</p>
+<p><strong>④
+任期号挡住旧主机</strong>。旧主机带着旧任期号发来的请求，会被拒绝。</p>
+<p><strong>⑤
+未提交的日志可以被覆盖</strong>。主机没凑够多数就挂了，那条日志从没告诉过用户“成功”，新主机可以覆盖它。用户那边超时重试即可，第
+1 步的幂等派上了用场。</p>
+<h2 id="一个坏消息flp-不可能定理">一个坏消息：FLP 不可能定理</h2>
+<p>1985
+年有人证明<strong>：在消息延迟没有上限的网络里，只要可能有一台机器故障，就不存在一定能在有限时间内达成共识的算法</strong>。原因还是那个老问题：分不清“挂了”和“慢”。</p>
+<p>实际系统的应对<strong>：保证结果永远正确，但不保证一定很快完成</strong>。比如
+Raft 让每台机器的选举超时<strong>随机</strong>取值（如 150~300
+毫秒），避免大家同时参选、互相抢票。实际中通常很快就能选出主机。</p>
+<h2 id="共识的代价">共识的代价</h2>
+<ol type="1">
+<li><strong>每次写入至少一轮网络往返</strong>，还要等多数机器写盘。</li>
+<li><strong>主机是瓶颈</strong>：一个共识组的写入能力，基本就是一台机器的能力。</li>
+<li><strong>少数派一侧不能工作</strong>：网络分区时，凑不够多数的一边不能写入。</li>
+</ol>
+<p>所以实际中<strong>只用共识管理最关键的小数据</strong>：谁是主机、配置、分布式锁、元数据。这正是
+<strong>etcd、ZooKeeper</strong> 的用途。</p>
+<h2 id="在代码里">在代码里</h2>
+<p><a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/raft"><code>internal/raft</code></a> 是一个完整的 Raft
+实现，写成纯状态机：外面调用 <code>Step</code>（收到消息）和
+<code>Tick</code>（时钟滴答），再取出
+<code>Messages()</code>（要发的消息）和
+<code>Committed()</code>（已提交、该执行的日志）。它自己不碰网络和时间，所以很好测试。</p>
+<p>上面五条规则在代码里各有对应。</p>
+<p>只给日志够新的候选人投票：</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode go"><code class="sourceCode go"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>upToDate <span class="op">:=</span> p<span class="op">.</span>LastTerm <span class="op">&gt;</span> r<span class="op">.</span>lastTerm<span class="op">()</span> <span class="op">||</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="op">(</span>p<span class="op">.</span>LastTerm <span class="op">==</span> r<span class="op">.</span>lastTerm<span class="op">()</span> <span class="op">&amp;&amp;</span> p<span class="op">.</span>LastIndex <span class="op">&gt;=</span> r<span class="op">.</span>st<span class="op">.</span>LastIndex<span class="op">())</span></span></code></pre></div>
+<p>多数派存好才算提交，而且<strong>只按多数派提交本任期的日志</strong>，更早任期的日志跟着它一起提交：</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode go"><code class="sourceCode go"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> n <span class="op">:=</span> r<span class="op">.</span>st<span class="op">.</span>LastIndex<span class="op">();</span> n <span class="op">&gt;</span> r<span class="op">.</span>commit<span class="op">;</span> n<span class="op">--</span> <span class="op">{</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> r<span class="op">.</span>termAt<span class="op">(</span>n<span class="op">)</span> <span class="op">!=</span> r<span class="op">.</span>term <span class="op">{</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>        <span class="cf">break</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>    <span class="co">// 数一数有几台的 match &gt;= n，够多数就提交到 n</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>这条“只提交本任期”的规则正文没讲，它防的是一个很隐蔽的情况：旧任期的日志即使已经在多数机器上，也可能被后来的主机覆盖。所以新主机上任时，先写一条空日志，把它提交了，前面的日志也就安全了。</p>
+<p>另外几处补充：</p>
+<ul>
+<li><strong>主机自查</strong>：主机在一个选举超时内联系不上多数派，就自己退位，而不是等别人来推翻它。</li>
+<li><strong>读也要排队</strong>：读请求默认走
+ReadIndex，即先向多数派确认“我还是主机”，再等状态机执行到那一刻的提交位置，然后回答。第
+9 步会看到省掉这一步会怎样。</li>
+<li><strong>持久化</strong>：任期号、投票记录和日志放在
+<code>Storage</code>
+里。模拟器把它放在节点之外，宕机重启后还在，相当于写了磁盘。</li>
+</ul>
+<p><a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/server"><code>internal/server</code></a> 是承载 Raft
+的服务节点。它把客户端请求作为日志提议出去，等这条日志提交后交给状态机（<code>FSM</code>）执行：先查编号表，再改余额，然后回复客户端。如果主机在等待期间下台，它<strong>不回复“我不是主机”</strong>，因为那条日志仍可能被新主机提交，结果是未知的；客户端会超时，用同一个编号重试。</p>
+<h2 id="跑一跑">跑一跑</h2>
+<p><code>go run ./cmd/sim -step 5</code>：</p>
+<pre><code>-- A. 不排序：客户端把操作直接发给三台副本，各自按到达顺序执行 --
+每轮：账户有 100，甲取 80、乙取 30，同时发出。谁先到谁成功，余额是 20 或 70。
+20 轮里有 16 轮三台副本的余额不一致，例如 账户00：r1=20 r2=70 r3=70
+同样的操作、不同的顺序，结果就不同：副本必须先对顺序达成一致。
+
+-- B. raft：五台机器，10 秒混沌（丢包 5%、随机宕机、随机隔离） --
+期间出现过 4 任 leader；240 个操作里 240 个得到了答复，0 个超时（结果未知）。
+结束后五台机器都执行到了第 246 条日志，余额：张三=1106 李四=739 王五=1158 赵六=1183 
+五台机器的余额完全相同。
+
+-- C. leader 和甲一起被隔离在少数派一侧 --
+隔离后 229ms 多数派选出新 leader n3；旧 leader n4 在 184ms 后发现联系不上多数派，自己退位。
+隔离的 2 秒内：乙的 5 笔存款成功 5 笔；甲在少数派一侧，成功 0 笔（写不到多数派就不能提交）。
+恢复后甲用同一个请求号重试，旧 leader 上没提交的日志被新 leader 的日志覆盖。
+张三最终余额 650 = 100 + 甲 5×10 + 乙 5×100：每笔存款恰好一次。</code></pre>
+<h2 id="本章要点">本章要点</h2>
+<ul>
+<li>多个副本结果一致的关键<strong>：按同样的顺序执行同样的操作</strong>。</li>
+<li>共识 = 让所有机器对<strong>日志的每一条</strong>达成一致。</li>
+<li>Raft 的核心<strong>：唯一主机排顺序 + 多数派确认才提交 +
+只投票给日志够新的候选人 + 任期号</strong>。</li>
+<li>共识<strong>安全但昂贵</strong>，只用在最关键的地方。</li>
+</ul>
+<p><strong>下一步</strong>：共识要求凑够多数，网络一断，少数派那边的用户就完全用不了。</p>
+</article>
+<nav class="pager"><a class="prev" href="step-4.html"><small>上一章</small>第 4 步：每台机器都有自己的时钟</a><a class="next" href="step-6.html"><small>下一章</small>第 6 步：网络断开时，只能二选一（CAP）</a></nav>
+</main>
+</div>
+</body>
+</html>

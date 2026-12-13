@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 8 步：一个服务变慢，拖垮整个系统 · 从零推导分布式系统的挑战</title>
+<meta name="description" content="第 8 步：一个服务变慢，拖垮整个系统">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">从零推导分布式系统的挑战</a>
+  <nav class="links"><a href="ebook/%E4%BB%8E%E9%9B%B6%E6%8E%A8%E5%AF%BC%E5%88%86%E5%B8%83%E5%BC%8F%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%8C%91%E6%88%98.epub">EPUB</a><a href="https://github.com/xiaobaowan1988/distributed-system">GitHub</a></nav>
+  <button class="menu" aria-label="目录" onclick="document.body.classList.toggle('open')">目录</button>
+</header>
+<div class="layout">
+<aside class="toc"><ol>
+<li><a href="preface.html">写在前面</a></li>
+<li><a href="step-0.html"><span class="n">0</span>一台机器，一切都很简单</a></li>
+<li><a href="step-1.html"><span class="n">1</span>请求发出去，没有回音</a></li>
+<li><a href="step-2.html"><span class="n">2</span>机器坏了，于是多存几份</a></li>
+<li><a href="step-3.html"><span class="n">3</span>主机没响应了，换谁当主机？</a></li>
+<li><a href="step-4.html"><span class="n">4</span>每台机器都有自己的时钟</a></li>
+<li><a href="step-5.html"><span class="n">5</span>让所有机器对同一个顺序达成一致</a></li>
+<li><a href="step-6.html"><span class="n">6</span>网络断开时，只能二选一（CAP）</a></li>
+<li><a href="step-7.html"><span class="n">7</span>数据太多，拆开存（分片与分布式事务）</a></li>
+<li class="current"><a href="step-8.html"><span class="n">8</span>一个服务变慢，拖垮整个系统</a></li>
+<li><a href="step-9.html"><span class="n">9</span>bug 只偶尔出现，怎么找、怎么测？</a></li>
+<li><a href="step-10.html"><span class="n">10</span>系统在运行中不断变化</a></li>
+<li><a href="review.html">全书回顾</a></li>
+<li><a href="appendix.html">附录：代码导读</a></li>
+</ol></aside>
+<main>
+<article class="chapter"><p class="kicker">第 8 步 · <span class="tag cost">代价</span>机器和调用变多</p><h1>一个服务变慢，拖垮整个系统</h1>
+<h2 id="场景">场景</h2>
+<p>一个付款请求要经过一条调用链：</p>
+<pre><code>用户 → 前台服务 → 支付服务 → 风控服务</code></pre>
+<p>平时风控服务 20 毫秒返回。某天它的数据库出了问题<strong>，每个请求要
+2 秒</strong>。注意，它<strong>没挂，只是变慢了</strong>。</p>
+<pre><code>1. 支付服务调用风控，每个线程等 2 秒
+2. 支付服务的 200 个线程很快全被占满
+3. 新请求排队，前台调用支付也开始超时
+4. 前台服务的线程也被占满
+5. 连“查余额”“看首页”这些
+   和风控无关的功能，也打不开了</code></pre>
+<p><strong>一个服务变慢，整个系统都瘫痪了</strong>。这就是<strong>级联故障</strong>。</p>
+<h2 id="为什么慢比挂更可怕">为什么“慢”比“挂”更可怕？</h2>
+<ul>
+<li><strong>挂了</strong>：调用方立刻收到“连接失败”，马上走其他逻辑，资源及时释放。</li>
+<li><strong>慢了</strong>：调用方的线程、连接、内存<strong>被一直占着</strong>等结果，被一点点耗尽。</li>
+</ul>
+<pre><code>同时在处理的请求数
+  = 每秒请求数 × 每个请求的耗时
+
+平时：1000 × 0.02 秒 = 20 个线程
+变慢：1000 × 2 秒    = 2000 个线程
+      远超线程池上限</code></pre>
+<p>下游慢 100 倍，上游需要的资源就多 100 倍。</p>
+<h2 id="雪上加霜重试风暴">雪上加霜：重试风暴</h2>
+<p>系统过载时<strong>，重试会让情况更糟</strong>：</p>
+<pre><code>三层调用，每层超时后都重试 3 次
+风控收到的请求量 = 3 × 3 = 9 倍
+再多一层：3 × 3 × 3 = 27 倍</code></pre>
+<p><strong>更隐蔽的问题：恢复以后还是起不来</strong>。风控修好了，可积压的请求和各层的重试一下子全涌过来；缓存在故障期间已经失效，所有请求都打到数据库。结果<strong>刚恢复就再次被压垮</strong>。系统卡在过载状态里出不来，即使最初的问题已经消失。这叫<strong>亚稳态故障</strong>。</p>
+<h2 id="补救一整套防护措施">补救：一整套防护措施</h2>
+<p><strong>①
+超时：别无限等</strong>。每次调用都设超时。更进一步<strong>，把剩余时间往下传</strong>：用户请求总共只给
+1 秒，前台已用了 0.6 秒，调用支付时就只给 0.4 秒。</p>
+<p><strong>② 重试要克制。</strong></p>
+<ul>
+<li><strong>指数退避</strong>：依次等 100、200、400 毫秒再重试。</li>
+<li><strong>加随机抖动</strong>：避免所有客户端同一时刻一起重试。</li>
+<li><strong>重试预算</strong>：重试请求最多占总请求的 10%。</li>
+<li><strong>只在一层重试</strong>：避免倍数放大。</li>
+</ul>
+<p><strong>③ 熔断器</strong>。像家里的保险丝：</p>
+<pre><code>正常（关闭）：请求正常放行
+失败率超过 50% → 跳闸（打开）：
+  直接返回失败，不再调用下游
+过一段时间 → 半开：放少量请求试探
+  成功 → 恢复正常
+  失败 → 继续跳闸</code></pre>
+<p>调用方<strong>快速失败</strong>，线程不被占住；下游也得到了恢复的机会。</p>
+<p><strong>④
+限流与主动丢弃</strong>。服务知道自己最多能处理多少请求，超出的部分<strong>直接拒绝</strong>，而不是全接下来然后全部变慢。还可以按优先级丢弃：先保付款，后保推荐。</p>
+<p><strong>⑤
+背压</strong>。队列必须<strong>有上限</strong>。满了就让上游等待或拒绝，而不是无限堆积直到内存耗尽。</p>
+<p><strong>⑥
+隔舱</strong>。像船舱分隔一样，给调用风控、调用推荐、调用账户<strong>分别配置独立的线程池</strong>。风控变慢，最多耗尽它自己那一池线程，查余额照样能用。</p>
+<p><strong>⑦
+降级</strong>。风控不可用时，小额付款先放行、事后审核；推荐服务挂了，首页显示默认内容<strong>。非核心功能可以出错，核心流程必须能走通。</strong></p>
+<h2
+id="另一个放大器扇出越大越容易碰到慢的">另一个放大器：扇出越大，越容易碰到慢的</h2>
+<p>假设每个服务有 <strong>1%</strong> 的请求比较慢。一个页面要同时调用
+<strong>100</strong> 个服务，全部返回才能显示：</p>
+<pre><code>100 个都不慢的概率 = 0.99^100 ≈ 37%
+→ 约 63% 的页面会被拖慢</code></pre>
+<p>单个服务只有 1%
+的请求慢，用户却大多数时候都觉得慢。这叫<strong>长尾延迟放大</strong>。</p>
+<p>应对办法之一是<strong>对冲请求</strong>：等了一小会儿还没回来，就再向另一个副本发一份，谁先回来用谁的。</p>
+<h2 id="在代码里">在代码里</h2>
+<p>客户端的防护在 <a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/resilience"><code>internal/resilience</code></a>：</p>
+<ul>
+<li><code>Backoff</code>：指数退避加“全抖动”，等待时间在 0
+到上限之间随机取。</li>
+<li><code>RetryBudget</code>：最近一段时间里，重试次数不超过首次请求的一个比例。</li>
+<li><code>Breaker</code>：熔断器，关闭、打开、半开三种状态。</li>
+<li><code>TokenBucket</code>：令牌桶限流。</li>
+</ul>
+<p>服务端的防护在 <a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/server"><code>internal/server</code></a>。每台机器每个滴答最多处理
+<code>Capacity</code> 个请求，其余的排队：</p>
+<ul>
+<li>队列有上限 <code>MaxQueue</code>，满了直接回
+<code>busy</code>，告诉客户端退避。</li>
+<li>请求带着“还剩多少时间”（<code>Budget</code>）。排队时间超过它的请求，客户端早已放弃，直接丢掉，不占处理能力：</li>
+</ul>
+<div class="sourceCode" id="cb7"><pre class="sourceCode go"><code class="sourceCode go"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> s<span class="op">.</span>cfg<span class="op">.</span>DropExpired <span class="op">&amp;&amp;</span> q<span class="op">.</span>m<span class="op">.</span>Req<span class="op">.</span>Budget <span class="op">&gt;</span> <span class="dv">0</span> <span class="op">&amp;&amp;</span> now<span class="op">-</span>q<span class="op">.</span>at <span class="op">&gt;</span> q<span class="op">.</span>m<span class="op">.</span>Req<span class="op">.</span>Budget <span class="op">{</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    s<span class="op">.</span>Stats<span class="op">.</span>Expired<span class="op">++</span> <span class="co">// nobody waits for the answer: skip the work</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">continue</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<ul>
+<li>等待提交的写入也有上限 <code>MaxPending</code>，超出就回
+<code>busy</code>。</li>
+</ul>
+<p>这一章的演示是一个开环负载：用户不会因为别人慢就少点几次。慢一秒之后能不能恢复，取决于有没有这些防护。</p>
+<h2 id="跑一跑">跑一跑</h2>
+<p><code>go run ./cmd/sim -step 8</code>：</p>
+<pre><code>leader 每秒能处理 200 个请求；40 个用户每人每 250 毫秒存一笔（每秒 160 笔，负载 80%）。
+第 1 秒到第 2 秒之间 leader 变慢一半（比如磁盘抖动），之后恢复。客户端超时 100 毫秒。
+
+-- A. 天真的客户端：超时就立刻重试，服务端来者不拒 --
+每秒请求数：  160 160 160 160 160 160 160 160
+每秒有效完成：160  97   0   0   0   0   0   0   （1 秒内成功答复的才算）
+服务端队列最长 1152。
+慢了 1 秒，之后却再也没恢复：队列一长，请求排队超过 100 毫秒，客户端超时重发，
+服务端还在处理早已没人等的旧请求，新来的重发又排在后面——负载翻倍，队列只增不减。
+
+-- B. 退避 + 重试预算 + 截止时间 + 有界队列 --
+每秒请求数：  160 160 160 160 160 160 160 160
+每秒有效完成：160  33 160 160 160 160 160 159
+服务端队列最长 15，拒绝或丢弃了 86 个请求。
+客户端：重试前随机等待（指数退避加抖动），重试次数不超过请求数的 20%。
+服务端：队列满了立刻回 busy；请求带着剩余时间，排队超时的直接丢掉，不浪费处理能力。</code></pre>
+<p>天真的那组，第 2 秒以后每秒有效完成都是 0：leader
+早已恢复全速，但系统再也没有恢复。这就是正文说的亚稳态故障。</p>
+<h2 id="本章要点">本章要点</h2>
+<ul>
+<li><strong>慢比挂更危险</strong>：它耗尽调用方的资源，把故障一层层往上传。</li>
+<li><strong>不加节制的重试</strong>会加重过载，甚至让系统在原因消失后仍无法恢复。</li>
+<li>防护手段<strong>：超时、退避重试、熔断、限流、背压、隔舱、降级</strong>。</li>
+<li>核心思想<strong>：快速失败、限制影响范围、保住核心功能</strong>。</li>
+</ul>
+<p><strong>下一步</strong>：系统越来越复杂，bug
+只偶尔出现，测试环境复现不了。</p>
+</article>
+<nav class="pager"><a class="prev" href="step-7.html"><small>上一章</small>第 7 步：数据太多，拆开存（分片与分布式事务）</a><a class="next" href="step-9.html"><small>下一章</small>第 9 步：bug 只偶尔出现，怎么找、怎么测？</a></nav>
+</main>
+</div>
+</body>
+</html>
