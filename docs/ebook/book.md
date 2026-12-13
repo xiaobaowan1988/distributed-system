@@ -101,19 +101,19 @@ go test ./...                全部检查
 
 先说清楚**：“五类”是一种分法，不是定理。**换个切法，数目就会变：“做了没有”和“还活着吗”可以合成一类“故障”；“归谁做”可以看成“谁先谁后”的特例，两者都是要大家对一件事达成一致；“读到最新”也可以拆成“值是旧的”和“几份数据互相矛盾”两类。
 
-能证明的是更底下的一条，叫**两将军问题**。两支军队隔着山谷，约好同时进攻才能赢，只能派信使传信，而信使可能被截。A 派人送去“明早进攻”，B 收到后回一句“收到”。可是 B 不知道这句“收到”有没有送到；送不到，A 就不敢进攻，B 也就不敢。于是 A 再回“收到你的收到”……无论来回多少次，最后一封信总可能丢，发它的一方永远不能确定对方知道了。
+能证明的是更底下的一条，叫**两将军问题** [\[1\]](#refs)[\[2\]](#refs)。两支军队隔着山谷，约好同时进攻才能赢，只能派信使传信，而信使可能被截。A 派人送去“明早进攻”，B 收到后回一句“收到”。可是 B 不知道这句“收到”有没有送到；送不到，A 就不敢进攻，B 也就不敢。于是 A 再回“收到你的收到”……无论来回多少次，最后一封信总可能丢，发它的一方永远不能确定对方知道了。
 
-推广开来就是**：只靠可能迟到、可能丢失的消息，任何一件事都没法让各方同时确定“大家都知道了”。**单机上这是白给的，因为大家看的是同一块内存。
+推广开来就是 [\[3\]](#refs)**：只靠可能迟到、可能丢失的消息，任何一件事都没法让各方同时确定“大家都知道了”。**单机上这是白给的，因为大家看的是同一块内存。
 
-五个保证，就是程序最常依赖的五种“大家都知道的事”。丢掉它们，都是这一条的不同表现，每一个也都对应一个有名的结论：
+五个保证，就是程序最常依赖的五种“大家都知道的事”。丢掉它们，都是这一条的不同表现，每一个也都对应一个有名的结论（出处见全书回顾末尾的参考文献）：
 
 | 保证 | 丢掉它的道理 |
 |---|---|
-| ① 结果是确定的 | 两将军问题本身：没回复，不知道做没做；有回复，对方也不知道你收到了 |
-| ② 读到的就是最新的 | 消息带来的是发出那一刻的值；要确认它仍是最新，得确认之后没人写过，这又要靠消息 |
-| ③ 知道谁还活着 | 不知道消息最慢要走多久，就做不出不会误判的故障检测：慢和坏分不出来 |
-| ④ 只有一个时钟 | 靠消息只能知道因果上的先后（Lamport，1978）；互不相干的两件事，排不出谁先谁后 |
-| ⑤ 一把锁防并发 | 锁归谁，等于让所有机器对一件事达成一致；消息延迟没有上限、又可能有机器坏掉时，没有确定性的算法能保证一定达成（FLP，1985） |
+| ① 结果是确定的 | 两将军问题本身：没回复，不知道做没做；有回复，对方也不知道你收到了 [\[1\]](#refs)[\[2\]](#refs) |
+| ② 读到的就是最新的 | 要确认读到的是最新值，至少要付出一次消息往返 [\[4\]](#refs)；网络断开时，“读到最新”和“一直可用”不能兼得（CAP 定理）[\[5\]](#refs) |
+| ③ 知道谁还活着 | 不知道消息最慢要走多久，就做不出不会误判的故障检测：慢和坏分不出来 [\[6\]](#refs) |
+| ④ 只有一个时钟 | 靠消息只能知道因果上的先后；互不相干的两件事，排不出谁先谁后 [\[7\]](#refs) |
+| ⑤ 一把锁防并发 | 锁可以用来让两方达成一致 [\[9\]](#refs)；而消息延迟没有上限、又可能有机器坏掉时，没有确定性的算法能保证大家一定达成一致（FLP）[\[8\]](#refs)。所以不怕机器坏掉的锁做不出来，实际的锁服务底下用的就是共识 [\[10\]](#refs) |
 
 所以检验这个分法好不好，不看是不是“只有五类”，而看两件事：每一类都能从网络的两个性质直接推出来；后面遇到的每个问题，要么落在这五类里，要么是某个补救留下的代价。读完全书，你可以自己检查这两点。
 
@@ -1871,6 +1871,21 @@ if c.SessionTTL.D() < 2*c.ClientBudget.D()+2*election {
 分布式系统的挑战，起点是**失去了单机白送的五个保证**：结果确定、读到最新、知道谁还活着、只有一个时钟、一把锁就够用。它们都来自共用一块内存；换成只能靠网络消息通信，就一个个没了。根子只有一条（两将军问题）：只靠可能迟到、可能丢失的消息，没有哪件事能让各方同时确定。五个是分法，这一条是定理。其余的挑战，是补回这些保证所付出的代价。
 
 每补回一个保证，都要付出性能、复杂度或可用性的代价，而补救手段又会带来新的问题。设计分布式系统，就是在**正确、可用、快速、简单**之间不断做取舍。
+
+## 参考文献 {#refs}
+
+第 0 章“为什么是五个”一节引用的结论，出处如下。
+
+1. E. A. Akkoyunlu, K. Ekanadham, R. V. Huber. Some Constraints and Tradeoffs in the Design of Network Communications. *ACM Symposium on Operating Systems Principles (SOSP)*, 1975。最早提出这个问题。
+2. Jim Gray. Notes on Data Base Operating Systems. 收于 *Operating Systems: An Advanced Course*, Lecture Notes in Computer Science 第 60 卷, Springer, 1978。给它起名“两将军问题”。
+3. Joseph Y. Halpern, Yoram Moses. Knowledge and Common Knowledge in a Distributed Environment. *Journal of the ACM* 37(3), 1990。把两将军问题推广成：消息不保证送达时，任何事实都无法成为“大家都知道”的共同知识。
+4. Hagit Attiya, Jennifer L. Welch. Sequential Consistency versus Linearizability. *ACM Transactions on Computer Systems* 12(2), 1994。要保证读到最新值，读写的耗时有下界，下界由网络延迟决定。
+5. Seth Gilbert, Nancy Lynch. Brewer's Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services. *ACM SIGACT News* 33(2), 2002。CAP 定理的证明，第 6 步讲的就是它。
+6. Tushar Deepak Chandra, Sam Toueg. Unreliable Failure Detectors for Reliable Distributed Systems. *Journal of the ACM* 43(2), 1996。只能靠消息、延迟没有上限时，故障检测能做到什么程度。
+7. Leslie Lamport. Time, Clocks, and the Ordering of Events in a Distributed System. *Communications of the ACM* 21(7), 1978。因果先后（happened-before）和逻辑时钟，第 4 步用的就是它。
+8. Michael J. Fischer, Nancy A. Lynch, Michael S. Paterson. Impossibility of Distributed Consensus with One Faulty Process. *Journal of the ACM* 32(2), 1985。即 FLP：延迟没有上限、有一台机器可能崩溃时，确定性的共识算法不存在。
+9. Maurice Herlihy. Wait-Free Synchronization. *ACM Transactions on Programming Languages and Systems* 13(1), 1991。test-and-set（锁的基本操作）能解两方共识。
+10. Mike Burrows. The Chubby Lock Service for Loosely-Coupled Distributed Systems. *USENIX OSDI*, 2006。Google 的分布式锁服务，底下用 Paxos 共识。
 
 # 附录：代码导读
 

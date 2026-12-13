@@ -74,6 +74,8 @@ def to_html(md):
         path = m.group(1)
         return f'<a class="code-link" href="{REPO}/tree/{BRANCH}/{path}"><code>{path}</code></a>'
     out = re.sub(r"<code>((?:internal|cmd)/[a-z/_.0-9]+?)</code>", link, out)
+    # Citations point at the reference list at the end of 全书回顾.
+    out = out.replace('href="#refs"', 'href="review.html#refs"')
     # Images in the book are relative to docs/ebook/.
     out = out.replace('src="images/', 'src="ebook/images/')
     return out
