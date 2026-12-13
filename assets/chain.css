@@ -89,3 +89,5 @@
 @keyframes capin { from { opacity: 0; transform: translateY(6px); } }
 #chain .hint { font-size: .85rem; color: var(--muted); margin-top: .8rem; }
 @media (max-width: 600px) { #chain .chip { font-size: .78rem; } #chain .chips .label { width: 100%; } }
+#chain .controls button.next.ready { border-color: var(--accent); color: var(--accent); font-weight: 700; animation: ready 1.4s ease-in-out infinite; }
+@keyframes ready { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); } }
