@@ -115,3 +115,8 @@ main > section { max-width: 60rem; }
   .hero h1 { font-size: 1.8rem; }
   p, li { text-align: left; }
 }
+
+/* Figures */
+.chapter figure { margin: 1.5rem 0; text-align: center; }
+.chapter figure img { max-width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line, #d0d7de); }
+.chapter figcaption { font-size: .9rem; color: var(--muted, #57606a); margin-top: .5rem; }

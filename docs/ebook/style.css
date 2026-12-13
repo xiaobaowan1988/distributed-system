@@ -11,3 +11,7 @@ table { border-collapse: collapse; margin: 0.8em 0; font-size: 0.9em; }
 th, td { border: 1px solid #888; padding: 0.25em 0.4em; }
 strong { font-weight: bold; }
 .key { border: 1px solid #555; padding: 0.4em 0.7em; margin: 1em 0; }
+
+figure { margin: 1em 0; text-align: center; }
+figure img { max-width: 100%; height: auto; }
+figcaption { font-size: 0.85em; color: #555; margin-top: 0.4em; }
