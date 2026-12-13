@@ -6,7 +6,7 @@
 <title>十步是一条链（动画） · 从零推导分布式系统的挑战</title>
 <meta name="description" content="动画：用机器、副本和消息把分布式系统的十步挑战演一遍。">
 <link rel="stylesheet" href="assets/site.css?v=e2ff4320">
-<link rel="stylesheet" href="assets/chain.css?v=26d43caf">
+<link rel="stylesheet" href="assets/chain.css?v=2d021efd">
 </head>
 <body>
 <header class="top">
@@ -46,11 +46,11 @@
     <button class="prev">上一步</button><button class="play">暂停</button><button class="next">下一步</button><button class="again">本步重放</button>
     <span class="speed">速度 <button data-v="0.6">慢</button><button data-v="1">正常</button><button data-v="1.6">快</button></span>
   </div>
-  <div class="cap-box" aria-live="polite"><div class="cap-head"></div><ul class="cap-list"></ul></div>
+  <div class="cap-box" aria-live="polite"><div class="cap-head"></div><ul class="cap-list"></ul><p class="cap-src"></p></div>
   <p class="hint">每一步放完会停下，点“下一步”再接着看。键盘：← → 换一步，空格暂停或继续。静态的链条图见 <a href="review.html">全书回顾</a>。</p>
 </div>
 <script>window.CHAIN = {"nodes": [[0, "一台机器", "五个保证都还在", null], [1, "网络调用", "补救：请求编号，服务端去重", "① 结果是确定的"], [2, "复制多份", "补救：多数派确认、读己之写", "② 读到的就是最新的"], [3, "主机切换", "补救：多数派投票、任期号、租约", "③ 知道谁还活着"], [4, "多个时钟", "补救：单调时钟、逻辑时钟", "④ 只有一个时钟"], [5, "统一顺序", "补救：共识（Raft），复制日志", null], [6, "网络断开", "补救：选 CP 或 AP，CRDT 合并", null], [7, "数据分片", "补救：两阶段提交", "⑤ 一把锁防并发"], [8, "服务互调", "补救：退避、限流、有界队列", null], [9, "系统变复杂", "补救：确定性模拟、检查、trace", null], [10, "持续变更", "补救：兼容格式、成员变更、在线迁移", null]], "edges": ["扛不住、会坏、离得远，只好用多台机器", "编号表只在一台机器上，坏了就没了", "一切都依赖主机，主机没响应了怎么办", "租约依赖时钟", "逻辑时钟也排不出并发操作的先后", "每次写入都要凑够多数派", "一个共识组的容量有上限", "机器和调用变多，慢节点影响面变大", "机制叠在一起，bug 只在特定时机出现", "系统还要不断改动"], "story": ["张三要取 80 元。只有一台机器时，五个保证都还在，一切都很简单。可一台机器扛不住、会坏、离得远。", "请求发出去没有回音。重试会扣两次，于是给请求编号，服务端去重。", "编号表和余额只在一台机器上，一坏就全没了，于是存三份。", "三份由主机统一写入。主机没响应时要换一个，选错了就会有两个主机。", "防止两个主机要靠租约，租约要靠时钟，而每台机器的时钟都不准。", "时钟靠不住，就排不出全局顺序，只能让机器投票决定顺序，也就是共识。", "共识要多数派同意，网络一断，少数派那边就不能用了。", "一个共识组装不下所有账户，只好拆开存，跨组转账又需要事务。", "机器和互相调用多了，一台变慢就会层层传导，拖垮整个系统。", "这么多机制叠在一起，bug 只在特定时机出现，难复现、难定位。", "而这一切，还要在不停机的情况下升级、扩容。"], "guarantees": ["① 结果是确定的", "② 读到的就是最新的", "③ 知道谁还活着", "④ 只有一个时钟", "⑤ 一把锁防并发"]};</script>
-<script src="assets/chain.js?v=13dcec31"></script>
+<script src="assets/chain.js?v=dff8f809"></script>
 </article>
 </main>
 </div>

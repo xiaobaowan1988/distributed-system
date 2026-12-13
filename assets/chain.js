@@ -170,7 +170,42 @@
     const [n, title, , lost] = D.nodes[i];
     capHead.textContent = `第 ${n} 步 · ${title}` + (lost ? `　（丢掉 ${lost}）` : "");
     capList.innerHTML = "";
+    cited.clear();
+    showSources();
     setChain(i);
+  }
+  // Short forms of the reference list at the end of 全书回顾.
+  const REFS = {
+    1: "Akkoyunlu, Ekanadham, Huber，SOSP 1975",
+    2: "Gray，Notes on Data Base Operating Systems，1978",
+    3: "Halpern, Moses，Journal of the ACM 1990",
+    4: "Attiya, Welch，ACM TOCS 1994",
+    5: "Gilbert, Lynch，ACM SIGACT News 2002（CAP）",
+    6: "Chandra, Toueg，Journal of the ACM 1996",
+    7: "Lamport，Communications of the ACM 1978",
+    8: "Fischer, Lynch, Paterson，Journal of the ACM 1985（FLP）",
+    9: "Herlihy，ACM TOPLAS 1991",
+    10: "Burrows，OSDI 2006（Chubby）",
+  };
+  const cited = new Set();
+  const capSrc = root.querySelector(".cap-src");
+  function citeLink(n) {
+    const a = document.createElement("a");
+    a.href = "review.html#refs";
+    a.target = "_blank";
+    a.className = "cite";
+    a.title = REFS[n] || "";
+    a.textContent = `[${n}]`;
+    return a;
+  }
+  function showSources() {
+    capSrc.replaceChildren();
+    if (!cited.size) return;
+    capSrc.append("出处：");
+    [...cited].sort((a, b) => a - b).forEach((n, k) => {
+      if (k) capSrc.append("；");
+      capSrc.append(citeLink(n), " " + REFS[n]);
+    });
   }
   function cap(kind, text) {
     capList.querySelectorAll("li.now").forEach(li => li.classList.remove("now"));
@@ -179,7 +214,16 @@
     const b = document.createElement("b");
     b.textContent = kind;
     li.appendChild(b);
-    li.appendChild(document.createTextNode(text));
+    // "[n]" becomes a link to the reference list; the scene collects its sources.
+    let last = 0;
+    for (const m of text.matchAll(/\[(\d+)\]/g)) {
+      li.appendChild(document.createTextNode(text.slice(last, m.index)));
+      li.appendChild(citeLink(+m[1]));
+      cited.add(+m[1]);
+      last = m.index + m[0].length;
+    }
+    li.appendChild(document.createTextNode(text.slice(last)));
+    showSources();
     capList.appendChild(li);
     capList.scrollTop = capList.scrollHeight;
   }
@@ -254,7 +298,7 @@
       el("text", { x: 240, y: 70, "text-anchor": "middle" }, v, "山谷（敌军）");
       box("A", 82, 180, { title: "将军甲", lines: ["西山"], w: 152 });
       box("B", 398, 180, { title: "将军乙", lines: ["东山"], w: 152 });
-      await say("说明", "一个老问题，叫两将军问题：两支军队隔着山谷，约好同时进攻才能赢。只能派信使穿过山谷传信，信使可能被截。");
+      await say("说明", "一个老问题，叫两将军问题 [1][2]：两支军队隔着山谷，约好同时进攻才能赢。只能派信使穿过山谷传信，信使可能被截。");
       await msg("A", "B", "明早进攻");
       setLine("B", 0, "知道：明早进攻", "info");
       note("a", 82, 250, "乙收到了吗？", "bad");
@@ -274,7 +318,7 @@
       await say("问题", "无论来回多少次，最后一封信总可能被截。发最后一封的人，永远不能确定对方知道了。");
       unnote("a"); unnote("b");
       note("c", 240, 300, "只靠可能丢失的消息，没法让双方同时确定", "next");
-      await say("说明", "推广开来：只靠可能迟到、可能丢失的消息，没有哪件事能让各方同时确定“大家都知道了”。这一条能证明，是全书的根。");
+      await say("说明", "推广开来 [3]：只靠可能迟到、可能丢失的消息，没有哪件事能让各方同时确定“大家都知道了”。这一条能证明，是全书的根。");
       pulseChips();
       await say("说明", "单机的五个保证，都是靠共用内存白得的“大家都知道的事”：做了没有、现在的值、还活着吗、谁先谁后、归谁做。换成网络，它们会因为这同一个原因，在第 1、2、3、4、7 步依次丢掉。");
       await next(0);
@@ -292,7 +336,7 @@
       await msg("s", "z", "成功", { kind: "rep", lost: true });
       note("q", 75, 240, "超时了……扣了没有？", "bad");
       loseG(1);
-      await say("丢掉", "① 结果是确定的：超时了，不知道对方执行没有。");
+      await say("丢掉", "① 结果是确定的：超时了，不知道对方执行没有。这正是两将军问题 [1][2]。");
       await msg("z", "s", "取 80（重试）");
       setLine("s", 0, "张三 840", "bad");
       note("d", 360, 240, "扣了两次！", "bad");
@@ -347,7 +391,7 @@
       await msg("C", "z", "920", { kind: "bad", dur: 800 });
       note("q", 90, 240, "刚取了钱，怎么还是 920？", "bad");
       loseG(2);
-      await say("丢掉", "③ 读到的就是最新的：副本有新有旧，读到哪份要看运气。");
+      await say("丢掉", "② 读到的就是最新的：副本有新有旧，读到哪份要看运气。要确认读到最新，至少得付出一次消息往返 [4]。");
       await pc;
       setLine("C", 0, "张三 840", "good");
       unnote("q");
@@ -370,7 +414,7 @@
       note("a", 250, 235, "卡住了（比如长时间 GC）", "muted");
       await say("问题", "主机 A 没响应了。B、C 收不到它的心跳。");
       loseG(3);
-      await say("丢掉", "③ 知道谁还活着：A 是坏了、慢了，还是消息在路上丢了？从外面看一模一样。B、C 只能猜它宕机了。");
+      await say("丢掉", "③ 知道谁还活着：A 是坏了、慢了，还是消息在路上丢了？从外面看一模一样，B、C 只能猜它宕机了。不知道消息最慢要走多久，就做不出不会误判的故障检测 [6]。");
       await msg("B", "C", "选我当主机（任期 2）");
       await msg("C", "B", "同意", { kind: "rep" });
       setTitle("B", "B 主 · 任期 2"); cls("B", "leader"); setTitle("C", "C · 任期 2");
@@ -410,9 +454,9 @@
       setLine("B", 1, "手机 138 @10:00:05", "bad");
       note("c", 330, 185, "后改的 139 被悄悄覆盖了", "bad");
       loseG(4);
-      await say("丢掉", "② 只有一个时钟：每台机器的钟都不一样，时间戳排不出真正的先后，租约也可能重叠。");
+      await say("丢掉", "④ 只有一个时钟：每台机器的钟都不一样，时间戳排不出真正的先后，租约也可能重叠。靠消息只能知道因果上的先后 [7]。");
       unnote("c");
-      await say("补救", "测时长用单调时钟；排先后用逻辑时钟：每次通信把计数器带过去，收到的一方取较大值再加一；租约预留时钟误差。");
+      await say("补救", "测时长用单调时钟；排先后用逻辑时钟 [7]：每次通信把计数器带过去，收到的一方取较大值再加一；租约预留时钟误差。");
       setLine("A", 0, "逻辑钟 5"); setLine("A", 1, "手机 138 @5");
       setLine("B", 0, "逻辑钟 2"); setLine("B", 1, "手机 —");
       await msg("A", "B", "同步（钟 5）");
@@ -487,7 +531,7 @@
       await msg("C", "B", "收到", { kind: "rep" });
       setLine("B", 0, "张三 110", "good"); setLine("C", 0, "张三 110", "good");
       await msg("B", "k", "成功", { kind: "rep" });
-      await say("说明", "CP：少数派一侧拒绝服务，换来一致。");
+      await say("说明", "CP：少数派一侧拒绝服务，换来一致。网络断开时，一致和可用只能二选一，这就是 CAP 定理 [5]。");
       unnote("a");
       setAll("点赞 0");
       await say("说明", "AP：每台机器都直接接受写，事后合并。拿点赞数来说：");
@@ -532,7 +576,7 @@
       await msg("z", "G2", "加李四 80", { lost: true });
       note("t", 240, 200, "张三扣了，李四没加：总额少了 80", "bad");
       loseG(7);
-      await say("丢掉", "④ 一把锁防并发：没有一把锁能同时锁住两个分片，跨分片的转账做不到“要么都成，要么都不成”。");
+      await say("丢掉", "⑤ 一把锁防并发：没有一把锁能同时锁住两个分片，跨分片的转账做不到“要么都成，要么都不成”。锁能用来让两方达成一致 [9]，而这种网络里达成一致没有保证（FLP）[8]，所以实际的锁服务底下用的是共识 [10]。");
       cls("G2", "down", false);
       setLine("G1", 0, "张三 100");
       unnote("t");
@@ -678,7 +722,7 @@
     // finale
     async () => {
       el("image", { href: "ebook/images/chain.png", x: 140, y: 6, width: 200, height: 348 }, L.back);
-      await say("说明", "五个保证在第 1、2、3、4、7 步丢掉：原来靠共用内存直接知道的事，现在只能靠可能迟到、可能送不到的消息；两将军问题说明，这样的消息让任何事都没法“大家同时确定”。其余五步的起点都是上一步补救的代价。每一环都是上一个补救的副作用。");
+      await say("说明", "五个保证在第 1、2、3、4、7 步丢掉：原来靠共用内存直接知道的事，现在只能靠可能迟到、可能送不到的消息；两将军问题 [1][2][3] 说明，这样的消息让任何事都没法“大家同时确定”。其余五步的起点都是上一步补救的代价。每一环都是上一个补救的副作用。");
     },
   ];
   const LAST = SCENES.length - 1;
@@ -692,6 +736,8 @@
     else {
       capHead.textContent = "整条链";
       capList.innerHTML = "";
+      cited.clear();
+      showSources();
       setChain(D.nodes.length);
       pills[pills.length - 1].classList.add("cur");
     }

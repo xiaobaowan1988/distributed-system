@@ -99,3 +99,6 @@
 @keyframes pulse { 50% { background: var(--c-fill); transform: scale(1.12); } }
 #chain .valley rect { fill: var(--l-fill); stroke: var(--l-line); stroke-dasharray: 6 5; opacity: .7; }
 #chain .valley text { font-size: 13px; font-weight: 700; fill: var(--l-line); }
+#chain .cite { font-size: .8em; vertical-align: .1em; margin: 0 .1em; }
+#chain .cap-src { font-size: .82rem; color: var(--muted); margin: .5rem 0 0; padding-top: .4rem; border-top: 1px dashed var(--line); }
+#chain .cap-src:empty { display: none; }
