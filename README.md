@@ -5,7 +5,7 @@
 每一步遇到一个新问题，再加上解决它的那一层。
 
 配套电子书在 [`docs/ebook`](docs/ebook)：每一章先推导，再看这一步的代码和演示输出。
-网页版：<https://xiaobaowan1988.github.io/distributed-system/>（由 `python3 scripts/build_site.py` 从电子书生成到 `docs/`）。
+网页版：<https://distributedtales.dev/>（由 `python3 scripts/build_site.py` 从电子书生成到 `docs/`）。
 
 每一步都有一个可以运行的演示。演示先在模拟器里重现那个问题，再展示修复后的效果，
 并打印出过程。

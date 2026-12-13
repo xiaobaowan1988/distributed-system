@@ -177,6 +177,7 @@ def main():
     chapters = split_chapters(BOOK.read_text(encoding="utf-8"))
     (DOCS / "assets").mkdir(exist_ok=True)
     (DOCS / ".nojekyll").write_text("")
+    (DOCS / "CNAME").write_text("distributedtales.dev\n")  # GitHub Pages 自定义域名
     (DOCS / "index.html").write_text(index_page(chapters), encoding="utf-8")
     for i, c in enumerate(chapters):
         (DOCS / c["slug"]).write_text(chapter_page(chapters, i), encoding="utf-8")
