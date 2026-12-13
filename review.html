@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>全书回顾 · 从零推导分布式系统的挑战</title>
 <meta name="description" content="全书回顾">
-<link rel="stylesheet" href="assets/site.css?v=b8513aa6">
+<link rel="stylesheet" href="assets/site.css?v=e2ff4320">
 </head>
 <body>
 <header class="top">
@@ -172,6 +172,41 @@ map（<a class="code-link" href="https://github.com/xiaobaowan1988/distributed-s
 <h2 id="一句话总结">一句话总结</h2>
 <p>分布式系统的挑战，起点是<strong>失去了单机白送的五个保证</strong>：结果确定、读到最新、知道谁还活着、只有一个时钟、一把锁就够用。它们都来自共用一块内存；换成只能靠网络消息通信，就一个个没了。根子只有一条（两将军问题）：只靠可能迟到、可能丢失的消息，没有哪件事能让各方同时确定。五个是分法，这一条是定理。其余的挑战，是补回这些保证所付出的代价。</p>
 <p>每补回一个保证，都要付出性能、复杂度或可用性的代价，而补救手段又会带来新的问题。设计分布式系统，就是在<strong>正确、可用、快速、简单</strong>之间不断做取舍。</p>
+<h2 id="refs">参考文献</h2>
+<p>第 0 章“为什么是五个”一节引用的结论，出处如下。</p>
+<ol type="1">
+<li>E. A. Akkoyunlu, K. Ekanadham, R. V. Huber. Some Constraints and
+Tradeoffs in the Design of Network Communications. <em>ACM Symposium on
+Operating Systems Principles (SOSP)</em>, 1975。最早提出这个问题。</li>
+<li>Jim Gray. Notes on Data Base Operating Systems. 收于 <em>Operating
+Systems: An Advanced Course</em>, Lecture Notes in Computer Science 第
+60 卷, Springer, 1978。给它起名“两将军问题”。</li>
+<li>Joseph Y. Halpern, Yoram Moses. Knowledge and Common Knowledge in a
+Distributed Environment. <em>Journal of the ACM</em> 37(3),
+1990。把两将军问题推广成：消息不保证送达时，任何事实都无法成为“大家都知道”的共同知识。</li>
+<li>Hagit Attiya, Jennifer L. Welch. Sequential Consistency versus
+Linearizability. <em>ACM Transactions on Computer Systems</em> 12(2),
+1994。要保证读到最新值，读写的耗时有下界，下界由网络延迟决定。</li>
+<li>Seth Gilbert, Nancy Lynch. Brewer’s Conjecture and the Feasibility
+of Consistent, Available, Partition-Tolerant Web Services. <em>ACM
+SIGACT News</em> 33(2), 2002。CAP 定理的证明，第 6 步讲的就是它。</li>
+<li>Tushar Deepak Chandra, Sam Toueg. Unreliable Failure Detectors for
+Reliable Distributed Systems. <em>Journal of the ACM</em> 43(2),
+1996。只能靠消息、延迟没有上限时，故障检测能做到什么程度。</li>
+<li>Leslie Lamport. Time, Clocks, and the Ordering of Events in a
+Distributed System. <em>Communications of the ACM</em> 21(7),
+1978。因果先后（happened-before）和逻辑时钟，第 4 步用的就是它。</li>
+<li>Michael J. Fischer, Nancy A. Lynch, Michael S. Paterson.
+Impossibility of Distributed Consensus with One Faulty Process.
+<em>Journal of the ACM</em> 32(2), 1985。即
+FLP：延迟没有上限、有一台机器可能崩溃时，确定性的共识算法不存在。</li>
+<li>Maurice Herlihy. Wait-Free Synchronization. <em>ACM Transactions on
+Programming Languages and Systems</em> 13(1),
+1991。test-and-set（锁的基本操作）能解两方共识。</li>
+<li>Mike Burrows. The Chubby Lock Service for Loosely-Coupled
+Distributed Systems. <em>USENIX OSDI</em>, 2006。Google
+的分布式锁服务，底下用 Paxos 共识。</li>
+</ol>
 </article>
 <nav class="pager"><a class="prev" href="step-10.html"><small>上一章</small>第 10 步：系统在运行中不断变化</a><a class="next" href="appendix.html"><small>下一章</small>附录：代码导读</a></nav>
 </main>
