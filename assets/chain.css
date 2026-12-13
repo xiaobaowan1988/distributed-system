@@ -95,3 +95,7 @@
 #chain .controls .speed button { font-size: .85rem; padding: .15rem .55rem; }
 #chain .controls .speed button.on { background: var(--c-line); border-color: var(--c-line); color: #fff; }
 @media (max-width: 600px) { #chain .speed { margin-left: 0; } }
+#chain .chip.pulse { animation: pulse 1.2s ease 2; }
+@keyframes pulse { 50% { background: var(--c-fill); transform: scale(1.12); } }
+#chain .valley rect { fill: var(--l-fill); stroke: var(--l-line); stroke-dasharray: 6 5; opacity: .7; }
+#chain .valley text { font-size: 13px; font-weight: 700; fill: var(--l-line); }
