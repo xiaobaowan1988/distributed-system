@@ -193,6 +193,107 @@ map（<a class="code-link" href="https://github.com/xiaobaowan1988/distributed-s
 步</strong>：配置校验专门检查编号表的保存时间是否大于客户端重试总时长的两倍（<a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/config"><code>internal/config</code></a>）。</li>
 </ul>
 <p>一个补救不是做完就完了。条件每变一次，它都要重新证明自己还成立。</p>
+<h2 id="换个人推会一样吗">换个人推，会一样吗</h2>
+<p>不完全一样。有一部分换谁推都一样，另一部分是这本书的选择。</p>
+<h3 id="换谁推都一样的">换谁推都一样的</h3>
+<ul>
+<li><strong>根和两个引理</strong>。两将军问题是定理 <a
+href="review.html#refs">[1]</a><a
+href="review.html#refs">[2]</a>，引理甲、乙是它的直接推论。谁推都是这两条。</li>
+<li><strong>一定会撞上的问题</strong>。只要从一台机器走到多台机器，五个保证都会丢：不知道对方做没做、读到旧值、分不清慢和坏、没有共用的时钟、没法同时决定。每一个都由引理推出，前面列的定理说明它们躲不开。</li>
+<li><strong>检验办法</strong>。任何一种推法，每个问题都应该能追到引理甲或引理乙。追不到的，说明它不是网络带来的，而是别的原因。</li>
+</ul>
+<h3 id="换个人可能不同的">换个人可能不同的</h3>
+<ol type="1">
+<li><strong>切多细</strong>。“五个保证”是一种分法。有人会把“读到最新”和“知道谁还活着”合成“知道别处的状态”，得到四个；也有人会把“消息会重复”单独拿出来，得到六个。步数跟着变。</li>
+<li><strong>先后顺序</strong>。这十步的顺序，来自一个具体场景：账户服务从一台机器长大，先怕丢数据（复制），再怕主机坏（切换），再怕装不下（分片）。换一个场景，顺序就不同。</li>
+<li><strong>选哪种补救</strong>。每一步的问题是必然的，补救是选出来的。第
+2 步可以选主备，也可以选无主复制；第 4 步可以选逻辑时钟，也可以像
+Spanner
+那样用误差有界的物理时钟。补救不同，留下的新问题就不同，下一步的起点也不同。</li>
+<li><strong>第 8、9、10
+步</strong>。这三步没有定理，大小看规模。小系统可能不会把它们单列，大系统还会再加，比如多机房、安全。</li>
+</ol>
+<h3 id="另一条路线可用优先">另一条路线：可用优先</h3>
+<p>本书的场景是账户余额，错一分钱都不行，所以每次遇到二选一，都先选一致。换一个场景：<strong>购物车</strong>。用户任何时候都要能往里加商品，加进去的东西不能丢；偶尔看到的不是最新，可以接受。Amazon
+的 Dynamo 走的就是这条路 <a href="review.html#refs">[11]</a>。</p>
+<figure>
+<img src="ebook/images/routes.png"
+alt="同样的问题，两条路线。左边是本书的一致优先路线，右边是可用优先路线。红框是丢掉一个单机保证的步骤，红虚线连起两边丢掉的同一个保证。" />
+<figcaption
+aria-hidden="true">同样的问题，两条路线。左边是本书的一致优先路线，右边是可用优先路线。红框是丢掉一个单机保证的步骤，红虚线连起两边丢掉的同一个保证。</figcaption>
+</figure>
+<p>沿着右边走一遍：</p>
+<ol start="0" type="1">
+<li><strong>一台机器</strong>：五个保证都在。</li>
+<li><strong>网络调用</strong>：和本书一样，丢掉 ①
+结果是确定的，补救也一样，请求编号、服务端去重。这一步换谁都躲不开，也没有别的选择。</li>
+<li><strong>无主复制</strong>：不设主机，任意一台副本都能写。写 W 台、读
+R 台，W + R &gt; N 就能读到至少一份最新的。但写只到了部分副本，丢掉 ②
+读到的就是最新的（引理甲：没收到的副本，不知道有新写入）。</li>
+<li><strong>并发写冲突</strong>：没有主机统一排序，两个人同时改购物车，写进了不同副本，谁先谁后说不清，丢掉
+④
+只有一个时钟（引理乙）。补救：向量时钟判断两个版本是先后还是并发；并发的两个版本都留下，交给读的人合并。</li>
+<li><strong>网络断开</strong>：这里选
+A。断开时照常写，用不在名单里的副本临时代存（sloppy
+quorum），恢复后再送回去。合并用
+CRDT，购物车按“加入的取并集”合并。代价是：删掉的商品，可能在合并后又冒出来。</li>
+<li><strong>谁还活着</strong>：没有主机，所以不需要“选主”这一步，本书第
+3 步那一大块不见了。但仍然要知道哪些副本在、哪些数据没补齐，丢掉 ③
+知道谁还活着（引理甲）。补救：gossip 互相传成员名单，后台反熵（比对
+Merkle 树）把缺的数据补上。</li>
+<li><strong>数据分片</strong>：一致性哈希，加减机器时只搬一小部分数据。</li>
+<li><strong>少数强一致操作</strong>：扣库存、付款没法“事后合并”，卖超了就是卖超了。这里才丢掉
+⑤ 一把锁防并发，补救是只把这几种操作交给共识或锁服务。共识在本书第 5
+步就出场，管所有写入；在这条路线上到第 7 步才出场，只管少数操作。</li>
+</ol>
+<p>第 8 到 10
+步，<strong>服务互调、系统变复杂、持续变更</strong>，和本书几乎一样。区别是第
+9
+步检查的不是“能不能排成单机顺序”，而是“停止写入后，所有副本最终是否一致”。</p>
+<h3 id="对照">对照</h3>
+<table>
+<thead>
+<tr class="header">
+<th></th>
+<th>本书：一致优先</th>
+<th>另一条：可用优先</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>丢掉的保证</td>
+<td>①②③④⑤</td>
+<td>①②③④⑤，一个不少</td>
+</tr>
+<tr class="even">
+<td>丢掉的先后</td>
+<td>① ② ③ ④ ⑤</td>
+<td>① ② ④ ③ ⑤</td>
+</tr>
+<tr class="odd">
+<td>选主</td>
+<td>第 3 步，一大块</td>
+<td>没有</td>
+</tr>
+<tr class="even">
+<td>共识</td>
+<td>第 5 步，管所有写入</td>
+<td>第 7 步，只管少数操作</td>
+</tr>
+<tr class="odd">
+<td>网络断开时</td>
+<td>少数派一侧不可用</td>
+<td>都可用，事后合并</td>
+</tr>
+<tr class="even">
+<td>付出的代价</td>
+<td>有时用不了</td>
+<td>有时看到旧数据、删掉的东西又出现</td>
+</tr>
+</tbody>
+</table>
+<p>两条路线里，五个保证一个都没少丢，每一个也都能追到引理甲或引理乙；不同的只是先后和补救。所以这本书的十步，是“一致优先”场景下的一条路线，不是唯一的路线。换个人推，<strong>问题的集合基本相同，怎么分、怎么排、走哪条补救路线可以不同</strong>。</p>
 <h2 id="一句话总结">一句话总结</h2>
 <p>分布式系统的挑战，起点是<strong>失去了单机白送的五个保证</strong>：结果确定、读到最新、知道谁还活着、只有一个时钟、一把锁就够用。它们都来自共用一块内存；换成只能靠网络消息通信，就一个个没了。根子只有一条（两将军问题）：只靠可能迟到、可能丢失的消息，没有哪件事能让各方同时确定。五个保证都由它推出：没收到消息证明不了什么，最后一封信总不确定。五个是分法，这一条是定理。其余的挑战，是补回这些保证所付出的代价：其中共识（第
 5 步）和网络断开时的二选一（第 6
@@ -233,6 +334,10 @@ Programming Languages and Systems</em> 13(1),
 <li>Mike Burrows. The Chubby Lock Service for Loosely-Coupled
 Distributed Systems. <em>USENIX OSDI</em>, 2006。Google
 的分布式锁服务，底下用 Paxos 共识。</li>
+<li>Giuseppe DeCandia 等. Dynamo: Amazon’s Highly Available Key-value
+Store. <em>ACM Symposium on Operating Systems Principles (SOSP)</em>,
+2007。可用优先路线的代表：无主复制、向量时钟、sloppy
+quorum、gossip、一致性哈希。</li>
 </ol>
 </article>
 <nav class="pager"><a class="prev" href="step-10.html"><small>上一章</small>第 10 步：系统在运行中不断变化</a><a class="next" href="appendix.html"><small>下一章</small>附录：代码导读</a></nav>
