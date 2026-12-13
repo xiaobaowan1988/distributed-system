@@ -80,8 +80,8 @@ func (rc *recorder) count(pred func(client.Result) bool) int {
 	return n
 }
 
-func ok(r client.Result) bool       { return r.Err == nil }
-func unknown(r client.Result) bool  { return r.Unknown() }
+func ok(r client.Result) bool      { return r.Err == nil }
+func unknown(r client.Result) bool { return r.Unknown() }
 func failedErr(e msg.Error) func(client.Result) bool {
 	return func(r client.Result) bool { return r.Err == e }
 }
