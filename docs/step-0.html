@@ -266,6 +266,96 @@ href="review.html#refs">[10]</a></td>
 完成 1000 笔（其中 53 笔因余额不足被拒绝），总额仍是 4000。</code></pre>
 <h2 id="本章要点">本章要点</h2>
 <p>一旦机器之间只能靠网络通信，上面那五个保证就会一个个消失。</p>
+<h3 id="推导链从一条定理到十步">推导链：从一条定理到十步</h3>
+<pre><code>两将军问题（定理）
+只靠可能迟到、可能丢失的消息，没有哪件事能让各方同时确定
+    │
+    ├── 引理甲：没收到消息，什么也证明不了
+    │
+    └── 引理乙：最后一封信，发信人永远不能确定对方收到了</code></pre>
+<p>后面十步，每一步的问题都由这两个引理推出：</p>
+<table>
+<colgroup>
+<col style="width: 8%" />
+<col style="width: 13%" />
+<col style="width: 52%" />
+<col style="width: 26%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>步</th>
+<th>引理</th>
+<th>推出什么</th>
+<th>精确版</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>甲、乙</td>
+<td>超时证明不了对方做没做；回了“成功”，对方也不知道你收到没有</td>
+<td>两将军问题 <a href="review.html#refs">[1]</a><a href="review.html#refs">[2]</a></td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>甲、乙</td>
+<td>没听说有新写入，证明不了没有；最后一次同步，主机不能确定副本收到了</td>
+<td>读最新值至少一次往返 <a href="review.html#refs">[4]</a></td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>甲</td>
+<td>收不到心跳，证明不了主机坏了</td>
+<td>不会误判的故障检测做不到 <a href="review.html#refs">[6]</a></td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>乙</td>
+<td>共用一个“现在”，就是同时进攻</td>
+<td>共同知识 <a href="review.html#refs">[3]</a>；因果先后 <a
+href="review.html#refs">[7]</a></td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>甲</td>
+<td>不回话的机器，等也不是、不等也不是</td>
+<td>FLP <a href="review.html#refs">[8]</a></td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>甲</td>
+<td>断网的一侧，证明不了对面没有新写入</td>
+<td>CAP <a href="review.html#refs">[5]</a></td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>甲、乙</td>
+<td>交接锁时，“我放了”可能丢，“我拿到了”对方也不确定</td>
+<td>锁能解共识 <a href="review.html#refs">[9]</a><a href="review.html#refs">[8]</a><a
+href="review.html#refs">[10]</a></td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>甲</td>
+<td>分不清慢和坏，只能等、只能重试</td>
+<td>没有定理，大小看规模</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>甲、乙</td>
+<td>事件先后每次运行都不同；各种故障从接收方看一样</td>
+<td>没有定理，大小看规模</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>乙</td>
+<td>所有机器没法同时切换，新旧必然并存</td>
+<td>没有定理，大小看规模</td>
+</tr>
+</tbody>
+</table>
+<p>第 1 到 7 步，每一步都有一条定理说明它躲不开。第 8 到 10
+步的样子同样由引理决定，但有多严重取决于机器、消息和改动有多少。每一行的推导，在本章“为什么是五个”一节和各步的正文里展开。</p>
 <p>后面每一步都在走同一个循环：</p>
 <blockquote>
 <p>起点 → 出什么问题 → 怎么补救 → 补救带来什么新问题 →
