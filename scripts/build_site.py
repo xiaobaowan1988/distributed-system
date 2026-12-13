@@ -201,6 +201,7 @@ def chain_page(chapters):
   <div class="stage"><svg viewBox="0 0 480 360" role="img" aria-label="十步动画"></svg></div>
   <div class="controls">
     <button class="prev">上一步</button><button class="play">暂停</button><button class="next">下一步</button><button class="again">本步重放</button>
+    <span class="speed">速度 <button data-v="0.6">慢</button><button data-v="1">正常</button><button data-v="1.6">快</button></span>
   </div>
   <div class="cap-box" aria-live="polite"><div class="cap-head"></div><ul class="cap-list"></ul></div>
   <p class="hint">每一步放完会停下，点“下一步”再接着看。键盘：← → 换一步，空格暂停或继续。静态的链条图见 <a href="review.html">全书回顾</a>。</p>
