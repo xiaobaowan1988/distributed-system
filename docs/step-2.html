@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 2 步：机器坏了，于是多存几份 · 从零推导分布式系统的挑战</title>
+<meta name="description" content="第 2 步：机器坏了，于是多存几份">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">从零推导分布式系统的挑战</a>
+  <nav class="links"><a href="ebook/%E4%BB%8E%E9%9B%B6%E6%8E%A8%E5%AF%BC%E5%88%86%E5%B8%83%E5%BC%8F%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%8C%91%E6%88%98.epub">EPUB</a><a href="https://github.com/xiaobaowan1988/distributed-system">GitHub</a></nav>
+  <button class="menu" aria-label="目录" onclick="document.body.classList.toggle('open')">目录</button>
+</header>
+<div class="layout">
+<aside class="toc"><ol>
+<li><a href="preface.html">写在前面</a></li>
+<li><a href="step-0.html"><span class="n">0</span>一台机器，一切都很简单</a></li>
+<li><a href="step-1.html"><span class="n">1</span>请求发出去，没有回音</a></li>
+<li class="current"><a href="step-2.html"><span class="n">2</span>机器坏了，于是多存几份</a></li>
+<li><a href="step-3.html"><span class="n">3</span>主机没响应了，换谁当主机？</a></li>
+<li><a href="step-4.html"><span class="n">4</span>每台机器都有自己的时钟</a></li>
+<li><a href="step-5.html"><span class="n">5</span>让所有机器对同一个顺序达成一致</a></li>
+<li><a href="step-6.html"><span class="n">6</span>网络断开时，只能二选一（CAP）</a></li>
+<li><a href="step-7.html"><span class="n">7</span>数据太多，拆开存（分片与分布式事务）</a></li>
+<li><a href="step-8.html"><span class="n">8</span>一个服务变慢，拖垮整个系统</a></li>
+<li><a href="step-9.html"><span class="n">9</span>bug 只偶尔出现，怎么找、怎么测？</a></li>
+<li><a href="step-10.html"><span class="n">10</span>系统在运行中不断变化</a></li>
+<li><a href="review.html">全书回顾</a></li>
+<li><a href="appendix.html">附录：代码导读</a></li>
+</ol></aside>
+<main>
+<article class="chapter"><p class="kicker">第 2 步 · <span class="tag lost">丢掉</span>读到的就是最新的</p><h1>机器坏了，于是多存几份</h1>
+<h2 id="场景">场景</h2>
+<p>B
+的硬盘坏了，张三和李四的余额全部丢失。只存一份数据，硬件一坏就没了。</p>
+<p>最自然的想法<strong>：同样的数据存到好几台机器上</strong>。这叫<strong>复制（Replication）</strong>。</p>
+<pre><code>        A（前台）
+        │
+        ▼
+   B1（主）──复制──▶ B2（副本）
+           └──────▶ B3（副本）</code></pre>
+<p>规则很简单<strong>：写入都发给 B1（主），B1 再把改动转发给
+B2、B3</strong>。任何一台坏了，别的机器上还有数据。</p>
+<h2 id="关键问题什么时候告诉-a-成功">关键问题：什么时候告诉 A
+“成功”？</h2>
+<p><strong>方案一：同步复制</strong>。等 B2、B3 都确认写好了，才回复
+A。</p>
+<pre><code>A → B1：扣 30 元
+B1 扣款 → 发给 B2、B3
+       → 等两台都回复“好了”
+       → 回复 A：“成功”</code></pre>
+<ul>
+<li>优点：只要回复了成功，三台机器上的数据就都是新的，坏掉一台也不会丢。</li>
+<li>缺点<strong>：慢</strong>，要等最慢的那台。</li>
+<li>缺点<strong>：脆弱</strong>。B3 一宕机，B1
+就永远等不到它的确认，所有写入都卡住。机器越多，越容易有一台出问题。</li>
+</ul>
+<p><strong>方案二：异步复制</strong>。B1 自己写完就回复
+A，再在后台慢慢同步给 B2、B3。</p>
+<pre><code>A → B1：扣 30 元
+B1 扣款 → 立刻回复 A：“成功”
+（后台）B1 → B2、B3：同步改动……</code></pre>
+<ul>
+<li>优点：快，副本宕机也不影响写入。</li>
+<li>缺点：有一段时间副本是旧的，于是出现了下面两个问题。</li>
+</ul>
+<h2 id="丢掉的保证">丢掉的保证</h2>
+<p>第 0 步的<strong>保证 3：读到的就是最新的</strong>，在这里没了。</p>
+<p><strong>问题
+1：读到旧数据</strong>。为了分担压力，查余额的请求会发给副本：</p>
+<pre><code>10:00:00 张三付款 30 元
+         → B1：余额 70，回复“成功”
+10:00:01 张三刷新页面查余额
+         → 请求被分到 B2
+         → B2 还没收到同步，显示 100
+张三：“我刚付了款，钱怎么没扣？”</code></pre>
+<p>更糟的情况：张三两次刷新，第一次分到已同步的 B3，显示
+70；第二次分到没同步的 B2，显示 100<strong>。余额倒退了。</strong></p>
+<p><strong>问题 2：主机一坏，刚写的数据就丢了。</strong></p>
+<pre><code>B1 扣了款，回复 A “成功”
+B1 还没同步给 B2、B3，就宕机了
+改由 B2 当主机
+→ B2 上没有这笔扣款</code></pre>
+<p>已经告诉用户“成功”的操作，凭空消失了。</p>
+<h2 id="补救在快和准之间找折中">补救：在快和准之间找折中</h2>
+<p><strong>①
+读自己写的数据时去找主机（读己之写）</strong>。张三刚改过自己的余额，接下来一小段时间，他的查询直接发到
+B1。别人看到的数据旧一点无所谓，但不能让本人看到自己的操作“没生效”。</p>
+<p><strong>②
+带上版本号，不许往回读（单调读）</strong>。每次写入，版本号加
+1。客户端记住自己见过的最大版本号，副本的版本比它旧，就拒绝回答或者等副本追上来。</p>
+<p><strong>③ 半同步：不等全部副本，只等多数</strong>。3
+台机器里，只要包括 B1 在内有 <strong>2
+台</strong>写好了，就回复成功。</p>
+<ul>
+<li>坏一台，写入照样能进行。</li>
+<li>回复成功时至少有 2 份数据，坏一台也不会丢。</li>
+</ul>
+<p>这个“<strong>多数派</strong>”的思路非常重要，后面会反复出现。</p>
+<h2 id="在代码里">在代码里</h2>
+<p><a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/replication"><code>internal/replication</code></a>
+实现了主备复制，三种模式由一个配置项切换：</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode go"><code class="sourceCode go"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co">// Async: at once. ...</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="co">// Sync: once every backup has it. ...</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="co">// Quorum: once a majority (the primary included) has it.</span></span></code></pre></div>
+<p>主机把写入追加到自己的日志，再发给副本；副本按顺序追加，并回复自己的版本号（日志长度）。Sync
+和 Quorum
+模式下，主机为每个写入登记一个“等待者”，凑够确认数才回复客户端。</p>
+<p>读己之写在客户端实现：每次写入成功，客户端记下答复里的版本号（<code>Response.Index</code>）；之后的读请求带上
+<code>MinIndex</code>，副本没追上这个版本就不回答。</p>
+<p>这里有一个代码里才会遇到的细节：客户端超时后用同一个编号重试，而原来的写入还在等副本确认。如果服务端直接从编号表回复“成功”，就等于没等确认就回答了。所以重复的请求必须<strong>加入原来的等待者</strong>，一起等。</p>
+<h2 id="跑一跑">跑一跑</h2>
+<p><code>go run ./cmd/sim -step 2</code>：</p>
+<pre><code>三台机器 r1（主）、r2、r3 各存一份余额。网络单程延迟 5~30 毫秒。
+
+-- 问题一：异步复制，查余额被分到副本上 --
+张三存一笔钱、马上查余额，重复 30 次：30 次查询里有 8 次看到的余额比自己刚存完的还少。
+
+-- 补救：读己之写（带上自己见过的版本号） --
+查询带上“我至少见过第 N 版”，副本没追上就转给主机：旧数据 0 次。
+
+-- 问题二：异步复制，主机刚回复“成功”就宕机 --
+张三连续存 40 笔，r1 在回复第 20 笔“成功”后立刻宕机，r2/r3 选出新主机。
+异步：客户端收到 40 个“成功”，新主机上找不到其中 1 笔。
+多数派：客户端收到 40 个“成功”，丢失 0 笔（回复前至少两台已存下）。
+
+-- 问题三：同步复制，一台副本宕机 --
+r3 宕机后写 20 笔：同步复制成功 0 笔（每笔都在等 r3）；多数派成功 20 笔。</code></pre>
+<h2 id="本章要点">本章要点</h2>
+<ul>
+<li>为了不丢数据，必须复制。数据一有多份，就会出现“有的新、有的旧”。</li>
+<li><strong>同步复制</strong>数据准，但又慢又脆弱<strong>；异步复制</strong>快，但会读到旧数据，主机坏了还会丢数据。</li>
+<li>实际系统都在两者之间折中：读己之写、版本号、多数派确认。</li>
+<li>这就是“<strong>一致性</strong>”问题的起点：多份数据之间，允许不一致到什么程度？</li>
+</ul>
+<p><strong>下一步</strong>：主机 B1
+没响应了，要选一台副本接替它。可“没响应”不等于“挂了”。</p>
+</article>
+<nav class="pager"><a class="prev" href="step-1.html"><small>上一章</small>第 1 步：请求发出去，没有回音</a><a class="next" href="step-3.html"><small>下一章</small>第 3 步：主机没响应了，换谁当主机？</a></nav>
+</main>
+</div>
+</body>
+</html>

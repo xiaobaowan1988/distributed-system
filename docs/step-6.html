@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 6 步：网络断开时，只能二选一（CAP） · 从零推导分布式系统的挑战</title>
+<meta name="description" content="第 6 步：网络断开时，只能二选一（CAP）">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">从零推导分布式系统的挑战</a>
+  <nav class="links"><a href="ebook/%E4%BB%8E%E9%9B%B6%E6%8E%A8%E5%AF%BC%E5%88%86%E5%B8%83%E5%BC%8F%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%8C%91%E6%88%98.epub">EPUB</a><a href="https://github.com/xiaobaowan1988/distributed-system">GitHub</a></nav>
+  <button class="menu" aria-label="目录" onclick="document.body.classList.toggle('open')">目录</button>
+</header>
+<div class="layout">
+<aside class="toc"><ol>
+<li><a href="preface.html">写在前面</a></li>
+<li><a href="step-0.html"><span class="n">0</span>一台机器，一切都很简单</a></li>
+<li><a href="step-1.html"><span class="n">1</span>请求发出去，没有回音</a></li>
+<li><a href="step-2.html"><span class="n">2</span>机器坏了，于是多存几份</a></li>
+<li><a href="step-3.html"><span class="n">3</span>主机没响应了，换谁当主机？</a></li>
+<li><a href="step-4.html"><span class="n">4</span>每台机器都有自己的时钟</a></li>
+<li><a href="step-5.html"><span class="n">5</span>让所有机器对同一个顺序达成一致</a></li>
+<li class="current"><a href="step-6.html"><span class="n">6</span>网络断开时，只能二选一（CAP）</a></li>
+<li><a href="step-7.html"><span class="n">7</span>数据太多，拆开存（分片与分布式事务）</a></li>
+<li><a href="step-8.html"><span class="n">8</span>一个服务变慢，拖垮整个系统</a></li>
+<li><a href="step-9.html"><span class="n">9</span>bug 只偶尔出现，怎么找、怎么测？</a></li>
+<li><a href="step-10.html"><span class="n">10</span>系统在运行中不断变化</a></li>
+<li><a href="review.html">全书回顾</a></li>
+<li><a href="appendix.html">附录：代码导读</a></li>
+</ol></aside>
+<main>
+<article class="chapter"><p class="kicker">第 6 步 · <span class="tag cost">代价</span>共识要凑够多数派</p><h1>网络断开时，只能二选一（CAP）</h1>
+<h2 id="场景">场景</h2>
+<p>账户服务部署在<strong>北京</strong>和<strong>上海</strong>两个机房，各有完整的数据副本。张三账户有
+100 元。</p>
+<p>某天<strong>，两个机房之间的专线断了</strong>，但两边各自正常运行。这时：</p>
+<ul>
+<li>张三在<strong>北京</strong>付款 80 元</li>
+<li>他妻子在<strong>上海</strong>用同一账户付款 80 元</li>
+</ul>
+<p>两边互相联系不上。系统该怎么办？</p>
+<h2 id="只有两条路">只有两条路</h2>
+<p><strong>选择一：保证一致性，放弃可用性（CP）</strong>。联系不上对方时，拒绝服务（或只让多数派一边工作）。</p>
+<pre><code>北京（多数派）：扣 80，余额 20
+上海：联系不上北京
+      → 拒绝：“系统繁忙，请稍后再试”</code></pre>
+<p>数据始终正确；但上海用户在断网期间<strong>完全用不了</strong>。</p>
+<p><strong>选择二：保证可用性，放弃一致性（AP）</strong>。各自用手头的数据继续服务。</p>
+<pre><code>北京：100 - 80 = 20
+上海：100 - 80 = 20
+网络恢复后对账：
+  一共花了 160，账户只有 100
+  → 透支 60 元</code></pre>
+<p>两边都能用；但<strong>钱被多花了</strong>。</p>
+<p><strong>没有第三条路</strong>。两边联系不上，要么有一边等着，要么两边各干各的。</p>
+<h2 id="cap-定理到底在说什么">CAP 定理到底在说什么</h2>
+<ul>
+<li><strong>C（一致性）</strong>：所有人看到的数据都像只有一份，任何读取都能拿到最新值。</li>
+<li><strong>A（可用性）</strong>：每个正常运行的节点收到请求，都能给出回应。</li>
+<li><strong>P（分区容错）</strong>：网络断开时，系统仍要继续运行。</li>
+</ul>
+<p>常听到“三个里只能选两个”，这个说法<strong>容易误导</strong>：网络断开不是你能选择的，迟早会发生。所以
+CAP 真正的意思是<strong>：当网络断开时，只能在 C 和 A
+之间二选一</strong>。网络正常时，两者可以同时满足。</p>
+<h2
+id="怎么选看业务能不能接受错一会儿">怎么选？看业务能不能接受“错一会儿”</h2>
+<ul>
+<li><strong>选一致性（CP）</strong>：银行余额、库存扣减、抢票。钱多花了、票卖超了，后果严重，宁可暂停服务。</li>
+<li><strong>选可用性（AP）</strong>：购物车、点赞数、评论、商品浏览。暂时不准没关系，服务不能停。</li>
+</ul>
+<p>同一个系统里<strong>，不同数据可以选不同策略</strong>。</p>
+<h2 id="选了-ap恢复后怎么合并冲突">选了 AP，恢复后怎么合并冲突？</h2>
+<p><strong>① 时间戳大的赢</strong>。最简单，但第 4
+步说过，它会悄悄丢掉数据。</p>
+<p><strong>②
+保留所有版本，交给业务合并</strong>。亚马逊早期的购物车：北京加了一本书，上海加了一支笔，合并后两样都在。副作用是：一边删除的商品，合并后可能又冒出来。</p>
+<p><strong>③
+设计成天生不冲突的数据结构（CRDT）</strong>。比如点赞计数器，每个机房各记各的：</p>
+<pre><code>北京：+3    上海：+5
+合并：总数 = 3 + 5 = 8</code></pre>
+<p>不管合并顺序如何、合并几次，结果都一样。但不是所有数据都能这样设计，“余额不能为负”就做不到。</p>
+<h2
+id="再往前一步网络正常时也要取舍">再往前一步：网络正常时也要取舍</h2>
+<p>网络<strong>正常</strong>时同样要取舍，就是第 2
+步的同步和异步复制：要一致就得等副本确认<strong>，慢</strong>；要快就先回复<strong>，可能读到旧数据</strong>。</p>
+<p>所以有人把 CAP 扩展成
+<strong>PACELC</strong>：分区时（P）在可用性（A）和一致性（C）之间选；否则（E）在延迟（L）和一致性（C）之间选。</p>
+<h2 id="在代码里">在代码里</h2>
+<p>CP 的一边就是第 5 步的 Raft 服务。AP 的一边在
+<a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/apstore"><code>internal/apstore</code></a>：每台机器直接接受读写，每隔几个滴答把自己的全部状态发给一个随机的邻居，邻居合并（gossip
+反熵）。</p>
+<p>PN 计数器是最简单的
+CRDT：每台机器只记自己加了多少、减了多少，合并时每台各取最大值。</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode go"><code class="sourceCode go"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">func</span> <span class="op">(</span>c <span class="op">*</span>PNCounter<span class="op">)</span> Add<span class="op">(</span>node <span class="dt">string</span><span class="op">,</span> d <span class="dt">int64</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> d <span class="op">&gt;=</span> <span class="dv">0</span> <span class="op">{</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>        c<span class="op">.</span>P<span class="op">[</span>node<span class="op">]</span> <span class="op">+=</span> d</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>        c<span class="op">.</span>N<span class="op">[</span>node<span class="op">]</span> <span class="op">-=</span> d</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a><span class="kw">func</span> <span class="op">(</span>c <span class="op">*</span>PNCounter<span class="op">)</span> Merge<span class="op">(</span>o <span class="op">*</span>PNCounter<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> k<span class="op">,</span> x <span class="op">:=</span> <span class="kw">range</span> o<span class="op">.</span>P <span class="op">{</span></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>        c<span class="op">.</span>P<span class="op">[</span>k<span class="op">]</span> <span class="op">=</span> max<span class="op">(</span>c<span class="op">.</span>P<span class="op">[</span>k<span class="op">],</span> x<span class="op">)</span></span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>    <span class="op">...</span></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>取最大值满足交换律、结合律、幂等：消息乱序、重复、晚到都没关系。</p>
+<p>还有两种寄存器：<code>MVRegister</code> 用第 4
+步的向量时钟发现并发写入，把并发的值都留下；<code>LWWRegister</code> 用
+HLC 时间戳，只留最大的那个。</p>
+<h2 id="跑一跑">跑一跑</h2>
+<p><code>go run ./cmd/sim -step 6</code>：</p>
+<pre><code>五台机器被分成两边：{n1, n2, 甲} 和 {n3, n4, n5, 乙}，分区持续 3 秒。
+
+-- A. CP：第 5 步的 raft 账户服务 --
+少数派一侧的甲：10 笔存款成功 0 笔。多数派一侧的乙：成功 10 笔。
+少数派写不进多数派，只能拒绝或超时：为了一致，放弃了这一侧的可用性。
+
+-- B. AP：每台机器都直接接受写，事后用 gossip 合并（CRDT） --
+甲成功 10/10，乙成功 10/10：两边都可用。
+分区期间读“点赞”：甲这边 10，乙那边 10（各自只看到自己这一侧）。
+恢复 2 秒后五台机器读“点赞”：20 20 20 20 20。PN 计数器按机器分别计数，合并取最大值，一次都不丢。
+两边同时改了“昵称”。多值寄存器（向量时钟）保留两个并发值：[小乙 小甲]，交给应用决定。
+换成“最后写入者胜”（HLC 时间戳）：只剩 [小乙]，另一个写入被悄悄丢掉了。
+
+-- C. 把余额放进 AP 存储会怎样 --
+张三有 100。分区两边各自检查“余额 ≥ 80”，各自取 80，都成功。恢复后余额：-60。
+计数器本身没错（两次 -80 都记上了），错的是“余额不能为负”这个约束：
+它需要两边先商量，而分区时商量不了。</code></pre>
+<h2 id="本章要点">本章要点</h2>
+<ul>
+<li>网络断开<strong>必然会发生</strong>，那时只能在<strong>一致性</strong>和<strong>可用性</strong>之间二选一。</li>
+<li>钱和库存通常选一致性；能容忍短暂误差的数据通常选可用性。</li>
+<li>选可用性，就要设计好<strong>恢复后怎么合并冲突</strong>。</li>
+<li>网络正常时，也存在<strong>延迟和一致性</strong>的取舍。</li>
+<li>一致性不是有或没有，中间有很多层次：强一致、因果一致、读己之写、最终一致。</li>
+</ul>
+<p><strong>下一步</strong>：数据多到一台机器放不下，只能拆开存，跨机器转账怎么办？</p>
+</article>
+<nav class="pager"><a class="prev" href="step-5.html"><small>上一章</small>第 5 步：让所有机器对同一个顺序达成一致</a><a class="next" href="step-7.html"><small>下一章</small>第 7 步：数据太多，拆开存（分片与分布式事务）</a></nav>
+</main>
+</div>
+</body>
+</html>

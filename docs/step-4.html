@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 4 步：每台机器都有自己的时钟 · 从零推导分布式系统的挑战</title>
+<meta name="description" content="第 4 步：每台机器都有自己的时钟">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">从零推导分布式系统的挑战</a>
+  <nav class="links"><a href="ebook/%E4%BB%8E%E9%9B%B6%E6%8E%A8%E5%AF%BC%E5%88%86%E5%B8%83%E5%BC%8F%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%8C%91%E6%88%98.epub">EPUB</a><a href="https://github.com/xiaobaowan1988/distributed-system">GitHub</a></nav>
+  <button class="menu" aria-label="目录" onclick="document.body.classList.toggle('open')">目录</button>
+</header>
+<div class="layout">
+<aside class="toc"><ol>
+<li><a href="preface.html">写在前面</a></li>
+<li><a href="step-0.html"><span class="n">0</span>一台机器，一切都很简单</a></li>
+<li><a href="step-1.html"><span class="n">1</span>请求发出去，没有回音</a></li>
+<li><a href="step-2.html"><span class="n">2</span>机器坏了，于是多存几份</a></li>
+<li><a href="step-3.html"><span class="n">3</span>主机没响应了，换谁当主机？</a></li>
+<li class="current"><a href="step-4.html"><span class="n">4</span>每台机器都有自己的时钟</a></li>
+<li><a href="step-5.html"><span class="n">5</span>让所有机器对同一个顺序达成一致</a></li>
+<li><a href="step-6.html"><span class="n">6</span>网络断开时，只能二选一（CAP）</a></li>
+<li><a href="step-7.html"><span class="n">7</span>数据太多，拆开存（分片与分布式事务）</a></li>
+<li><a href="step-8.html"><span class="n">8</span>一个服务变慢，拖垮整个系统</a></li>
+<li><a href="step-9.html"><span class="n">9</span>bug 只偶尔出现，怎么找、怎么测？</a></li>
+<li><a href="step-10.html"><span class="n">10</span>系统在运行中不断变化</a></li>
+<li><a href="review.html">全书回顾</a></li>
+<li><a href="appendix.html">附录：代码导读</a></li>
+</ol></aside>
+<main>
+<article class="chapter"><p class="kicker">第 4 步 · <span class="tag lost">丢掉</span>只有一个时钟</p><h1>每台机器都有自己的时钟</h1>
+<h2 id="场景">场景</h2>
+<p>每台机器都有自己的时钟，而这些时钟<strong>并不准</strong>：</p>
+<ul>
+<li><strong>走快走慢</strong>：普通机器的石英钟，每天能差出零点几秒到几秒。</li>
+<li><strong>突然跳变</strong>：机器定期找时间服务器（NTP）校准，时钟可能<strong>一下子往回跳</strong>。</li>
+<li><strong>闰秒、虚拟机暂停</strong>，也会让时间跳跃或停顿。</li>
+</ul>
+<p>所以在不同机器上，“现在几点”的答案并不一样。</p>
+<h2 id="丢掉的保证">丢掉的保证</h2>
+<p>第 0 步的<strong>保证
+2：只有一个时钟，先后顺序明确</strong>，在这里没了。</p>
+<p><strong>问题 1：按时间戳判断谁新，会丢掉真正的新数据。</strong></p>
+<p>很多系统用“<strong>时间戳最大的赢</strong>”来解决冲突（Last Write
+Wins）：</p>
+<pre><code>X 的时钟快了 2 秒，Y 的时钟是准的
+
+真实 10:00:00 张三在 X 改昵称为“小张”
+              X 记录时间戳 10:00:02
+真实 10:00:01 张三在 Y 改昵称为“张老三”
+              Y 记录时间戳 10:00:01
+
+合并：10:00:02 更大 → “小张”胜出</code></pre>
+<p>张三最后一次改的明明是“张老三”，结果却<strong>被悄悄丢掉了</strong>，没有报错，也没有提示。</p>
+<p><strong>问题 2：因果顺序被打乱。</strong></p>
+<pre><code>李四在 X 上发帖：“谁借我 30 元？”
+张三在 Y 上回复：“我借你”
+
+Y 的时钟比 X 慢，回复的时间戳反而更早
+别人看到的顺序：
+  张三：“我借你”
+  李四：“谁借我 30 元？”</code></pre>
+<p>回答出现在问题前面<strong>，结果跑到了原因前面</strong>。</p>
+<p><strong>问题 3：用时钟计时也不可靠</strong>。租约“10
+秒后过期”，如果这期间时钟被往回调了 5 秒，租约就会被多算 5 秒。</p>
+<h2 id="补救-1计算时长用单调时钟">补救 1：计算时长用“单调时钟”</h2>
+<p>操作系统提供两种时钟：</p>
+<ul>
+<li><strong>墙上时钟</strong>：告诉你现在几点，会被校准，可能往回跳。</li>
+<li><strong>单调时钟</strong>：只保证一直往前走，适合计算“过了多久”。</li>
+</ul>
+<p>所以<strong>超时、租约这类计时，要用单调时钟</strong>。它只在本机有意义，不能拿来和其他机器比较。</p>
+<h2 id="补救-2不比时间只比因果逻辑时钟">补救
+2：不比时间，只比“因果”（逻辑时钟）</h2>
+<p>我们真正关心的往往不是“几点几分”，而是<strong>“A 是否发生在 B
+之前、并且可能影响了 B”</strong>。</p>
+<p><strong>Lamport 时钟</strong>：每台机器维护一个计数器。</p>
+<pre><code>规则：
+1. 本机每发生一件事，计数器 +1
+2. 发消息时，带上计数器的值
+3. 收到消息时，
+   计数器 = max(自己的, 消息里的) + 1</code></pre>
+<p>回到发帖的例子：</p>
+<pre><code>李四发帖，X 的计数器 5，帖子带着 5
+Y 收到帖子：max(2, 5) + 1 = 6
+张三回复：计数器 7
+
+排序：5（提问）&lt; 7（回复），正确</code></pre>
+<p>只要 A 可能影响了 B，A 的编号就一定比 B
+小。因果顺序保住了，不再依赖物理时钟准不准。</p>
+<p><strong>向量时钟</strong>更进一步：每台机器各记一个计数，合起来成为一个向量。它不仅能判断先后，还能发现“<strong>这两件事互不知情，是并发发生的</strong>”，比如前面两次改昵称。发现冲突后交给用户或业务处理，而不是悄悄丢掉一个。</p>
+<h2 id="补救-3承认误差再等过这段误差">补救
+3：承认误差，再等过这段误差</h2>
+<p>Google Spanner 给机器配上 GPS
+和原子钟，把时钟误差控制在几毫秒以内。它的接口返回的不是一个时间点，而是一个<strong>区间</strong>：</p>
+<pre><code>现在是 [10:00:00.003, 10:00:00.010]
+之间的某个时刻</code></pre>
+<p>提交事务时，它<strong>故意等过这段不确定的时间</strong>，确保时间戳在所有机器看来都已经是过去时。这样按时间戳排的序，就和真实先后一致了。代价是需要专门硬件，每次提交多等一小会儿。</p>
+<h2 id="在代码里">在代码里</h2>
+<p>模拟器给每台机器两种时钟（<code>actor.Env</code>）：<code>Now()</code>
+是单调时钟，只往前走，但可以设得比别人快或慢；<code>Wall()</code>
+是墙上时钟，可以有偏差，还可以被“校准”往回拨。</p>
+<p><a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/clock"><code>internal/clock</code></a> 里有：</p>
+<ul>
+<li><code>Lamport</code>：计数器，收到消息取最大值加一。</li>
+<li><code>Vector</code>：向量时钟，<code>Compare</code>
+判断之前、之后还是并发。</li>
+<li><code>HLC</code>：混合逻辑时钟。它看起来像物理时间，但永远不往回走，收到别人的时间戳后一定比它大：</li>
+</ul>
+<div class="sourceCode" id="cb6"><pre class="sourceCode go"><code class="sourceCode go"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">func</span> <span class="op">(</span>h <span class="op">*</span>HLC<span class="op">)</span> Update<span class="op">(</span>phys time<span class="op">.</span>Time<span class="op">,</span> remote Timestamp<span class="op">)</span> Timestamp <span class="op">{</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    p <span class="op">:=</span> phys<span class="op">.</span>UnixNano<span class="op">()</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">switch</span> <span class="op">{</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>    <span class="cf">case</span> p <span class="op">&gt;</span> h<span class="op">.</span>last<span class="op">.</span>Wall <span class="op">&amp;&amp;</span> p <span class="op">&gt;</span> remote<span class="op">.</span>Wall<span class="op">:</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>        h<span class="op">.</span>last <span class="op">=</span> Timestamp<span class="op">{</span>Wall<span class="op">:</span> p<span class="op">}</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">case</span> remote<span class="op">.</span>Wall <span class="op">&gt;</span> h<span class="op">.</span>last<span class="op">.</span>Wall<span class="op">:</span></span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>        h<span class="op">.</span>last <span class="op">=</span> Timestamp<span class="op">{</span>Wall<span class="op">:</span> remote<span class="op">.</span>Wall<span class="op">,</span> Logical<span class="op">:</span> remote<span class="op">.</span>Logical <span class="op">+</span> <span class="dv">1</span><span class="op">}</span></span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>    <span class="op">...</span></span></code></pre></div>
+<ul>
+<li><code>Lease</code>：租约。持有者从<strong>发出请求时</strong>开始计时，用单调时钟，并按时钟误差上限主动少用一点：</li>
+</ul>
+<div class="sourceCode" id="cb7"><pre class="sourceCode go"><code class="sourceCode go"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">func</span> <span class="op">(</span>l Lease<span class="op">)</span> Expiry<span class="op">()</span> time<span class="op">.</span>Duration <span class="op">{</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> l<span class="op">.</span>Requested <span class="op">+</span> time<span class="op">.</span>Duration<span class="op">(</span><span class="dt">float64</span><span class="op">(</span>l<span class="op">.</span>Duration<span class="op">)*(</span><span class="dv">1</span><span class="op">-</span>l<span class="op">.</span>MaxDrift<span class="op">))</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>只要两台机器的时钟快慢差别小于
+<code>MaxDrift</code>，持有者一定在发放者重新发放之前停手。差别超过它，租约就不安全，第
+9 步会用测试抓住这个问题。</p>
+<h2 id="跑一跑">跑一跑</h2>
+<p><code>go run ./cmd/sim -step 4</code>：</p>
+<pre><code>-- 问题一：按时间戳决定谁赢（时间戳大的赢） --
+节点 X 的时钟快 2 秒，Y 是准的。张三 10:00:00 在 X 改昵称为“小张”，10:00:01 在 Y 改为“张老三”。
+  按墙上时钟：X 记 10:00:02.000+0，Y 记 10:00:01.000+0 → “小张”胜出，后改的被悄悄丢掉。
+  混合逻辑时钟（HLC），客户端把上次拿到的时间戳带给 Y：X 记 10:00:02.000+0，Y 记 10:00:02.000+1 → “张老三”胜出。
+
+-- 问题二：因果顺序被打乱 --
+Y 的时钟慢 2 秒。李四在 X 上发帖，张三在 Y 上看到后回复。
+  按墙上时钟排序：张三、李四（回答跑到了问题前面）。
+  按 Lamport 时钟排序（提问 5，回复 7）：李四、张三。
+
+-- 问题三：两次修改互不知情，该怎么办 --
+  X 上的修改 {X:1}，Y 上的修改 {Y:1}：向量时钟判断为“并发”。
+  发现并发冲突后两个值都保留，交给用户或业务合并（第 6 步），而不是靠时间戳丢掉一个。
+
+-- 问题四：租约依赖时钟 --
+租约服务 G 把 1 秒的租约给 H，到期后再给 K。H 必须在 G 给 K 之前停手。
+  H 用墙上时钟算到期，0.6 秒时它的时钟被校准往回拨了 0.5 秒：H 和 K 同时持有租约 492ms。
+  改用单调时钟（不会回拨），但 H 的时钟比 G 慢 20%：重叠 245ms。
+  单调时钟 + 从请求发出时开始计时 + 预留 25% 的时钟误差：重叠 0s。</code></pre>
+<h2 id="本章要点">本章要点</h2>
+<ul>
+<li>物理时钟<strong>不可靠</strong>：会走偏，会跳变，不同机器之间不一致。</li>
+<li><strong>按时间戳决定谁赢</strong>，可能悄悄丢掉真正的新数据。</li>
+<li>计时用<strong>单调时钟</strong>；判断先后用<strong>逻辑时钟</strong>；需要真实时间顺序，就<strong>限制误差并等过误差</strong>。</li>
+<li>在分布式系统里，“<strong>先后顺序</strong>”不是天然存在的，需要<strong>专门设计</strong>。</li>
+</ul>
+<p><strong>下一步</strong>：并发发生的操作，逻辑时钟也排不出先后，可所有副本必须按同一个顺序执行。</p>
+</article>
+<nav class="pager"><a class="prev" href="step-3.html"><small>上一章</small>第 3 步：主机没响应了，换谁当主机？</a><a class="next" href="step-5.html"><small>下一章</small>第 5 步：让所有机器对同一个顺序达成一致</a></nav>
+</main>
+</div>
+</body>
+</html>

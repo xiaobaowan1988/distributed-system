@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 9 步：bug 只偶尔出现，怎么找、怎么测？ · 从零推导分布式系统的挑战</title>
+<meta name="description" content="第 9 步：bug 只偶尔出现，怎么找、怎么测？">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">从零推导分布式系统的挑战</a>
+  <nav class="links"><a href="ebook/%E4%BB%8E%E9%9B%B6%E6%8E%A8%E5%AF%BC%E5%88%86%E5%B8%83%E5%BC%8F%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%8C%91%E6%88%98.epub">EPUB</a><a href="https://github.com/xiaobaowan1988/distributed-system">GitHub</a></nav>
+  <button class="menu" aria-label="目录" onclick="document.body.classList.toggle('open')">目录</button>
+</header>
+<div class="layout">
+<aside class="toc"><ol>
+<li><a href="preface.html">写在前面</a></li>
+<li><a href="step-0.html"><span class="n">0</span>一台机器，一切都很简单</a></li>
+<li><a href="step-1.html"><span class="n">1</span>请求发出去，没有回音</a></li>
+<li><a href="step-2.html"><span class="n">2</span>机器坏了，于是多存几份</a></li>
+<li><a href="step-3.html"><span class="n">3</span>主机没响应了，换谁当主机？</a></li>
+<li><a href="step-4.html"><span class="n">4</span>每台机器都有自己的时钟</a></li>
+<li><a href="step-5.html"><span class="n">5</span>让所有机器对同一个顺序达成一致</a></li>
+<li><a href="step-6.html"><span class="n">6</span>网络断开时，只能二选一（CAP）</a></li>
+<li><a href="step-7.html"><span class="n">7</span>数据太多，拆开存（分片与分布式事务）</a></li>
+<li><a href="step-8.html"><span class="n">8</span>一个服务变慢，拖垮整个系统</a></li>
+<li class="current"><a href="step-9.html"><span class="n">9</span>bug 只偶尔出现，怎么找、怎么测？</a></li>
+<li><a href="step-10.html"><span class="n">10</span>系统在运行中不断变化</a></li>
+<li><a href="review.html">全书回顾</a></li>
+<li><a href="appendix.html">附录：代码导读</a></li>
+</ol></aside>
+<main>
+<article class="chapter"><p class="kicker">第 9 步 · <span class="tag cost">代价</span>机制叠加，bug 难找</p><h1>bug 只偶尔出现，怎么找、怎么测？</h1>
+<h2 id="场景">场景</h2>
+<p>用户投诉：“<strong>偶尔</strong>付完款，余额显示不对，刷新几次又好了。”</p>
+<p>开发人员在测试环境试了几百次<strong>，每次都正常</strong>。线上相关日志散落在
+20 台机器上，时间戳还对不齐。最后花了两周才查清：</p>
+<pre><code>1. 主机 B1 卡顿了 3 秒（内存回收）
+2. 期间 B2 当选新主机，接收了一笔扣款
+3. B1 醒来，还没意识到自己已下台
+4. 正好有个查余额的请求发给了 B1
+5. B1 用本地旧数据回答 → 余额显示错误</code></pre>
+<p>问题出在<strong>：旧主机响应读请求前，没确认自己还是不是主机</strong>。第
+3 步的租约和任期号，在写入路径上做了检查，读取路径却漏了。</p>
+<p>这个 bug 要同时满足“主机恰好卡住 + 恰好发生切换 +
+恰好有读请求落到旧主机”，测试环境里几乎不可能碰上。</p>
+<h2 id="为什么这么难找">为什么这么难找？</h2>
+<ol type="1">
+<li><strong>结果取决于时机</strong>。同样的代码、同样的输入，消息先后顺序不同，结果就可能不同。可能的执行顺序有天文数字那么多。</li>
+<li><strong>状态分散在多台机器上</strong>。没有任何一台机器知道全局发生了什么。</li>
+<li><strong>故障组合太多</strong>。宕机、延迟、丢包、磁盘变慢、时钟跳变，在什么时刻、以什么组合发生，可能性无穷无尽。</li>
+<li><strong>一观察就变</strong>。多打一行日志，执行速度变了，问题就不出现了。</li>
+</ol>
+<h2
+id="出了问题怎么看清楚可观测性">出了问题，怎么看清楚？（可观测性）</h2>
+<p><strong>① 分布式追踪</strong>。用户请求进入时生成一个全局
+ID（trace-id），每一跳都带上它，并记录服务名、开始时间、耗时、结果。查看时按
+ID 拼起来：</p>
+<pre><code>前台 ██████████████████ 820ms
+ 支付 █████████████████ 800ms
+  风控 █                 20ms
+  账户 ███████████████  760ms ← 慢在这</code></pre>
+<p>一眼就能看出时间花在哪里。</p>
+<p><strong>②
+结构化日志</strong>。日志写成带字段的记录（trace-id、账户、任期号、操作……），就能按字段搜索和统计。</p>
+<p><strong>③ 指标看分位数，别只看平均值。</strong></p>
+<pre><code>平均耗时 50ms，看起来很好
+但 P99（最慢的 1%）是 3 秒
+→ 每 100 个用户就有 1 个等了 3 秒</code></pre>
+<p>重点监控<strong>请求量、错误率、P99 耗时</strong>。</p>
+<h2 id="上线之前怎么把-bug-测出来">上线之前，怎么把 bug 测出来？</h2>
+<p>普通单元测试运行在“网络完美、从不宕机”的理想环境里，几乎测不出这类问题。需要<strong>主动制造故障</strong>。</p>
+<p><strong>①
+故障注入</strong>。在测试中故意杀进程、让网络延迟或丢包、切断连接、让磁盘变慢、调乱时钟，然后检查系统是否仍然正确。</p>
+<p><strong>② 一致性检验（Jepsen 的做法）。</strong></p>
+<ul>
+<li>很多客户端并发读写，同时不停制造网络分区、杀节点；</li>
+<li>记录每个操作的发起时间、返回时间和结果；</li>
+<li>最后检查<strong>：有没有任何一种“一次只执行一个操作”的顺序，能解释所有观察到的结果</strong>？找不到，就说明系统违反了它声称的一致性。</li>
+</ul>
+<p>本章开头那个 bug，正是这类测试最擅长发现的。Jepsen
+用这种方法，在很多知名数据库里发现了数据丢失和一致性问题。</p>
+<p><strong>③ 确定性模拟（FoundationDB
+的做法）</strong>。把网络、磁盘、时钟全换成模拟实现，所有“机器”在<strong>一个线程</strong>里运行，由一个随机种子控制：</p>
+<pre><code>种子 = 12345
+→ 第 3 毫秒，节点 2、3 之间断网
+→ 第 7 毫秒，节点 1 磁盘变慢
+→ 第 9 毫秒，节点 2 宕机
+……</code></pre>
+<p>每天用不同种子跑几百万次；一旦发现问题<strong>，用同一个种子再跑一遍，就能百分之百复现</strong>。“偶尔出现”的
+bug，变成了“每次都能复现”的 bug。</p>
+<p><strong>④ 形式化验证</strong>。写代码之前，先用 TLA+
+等语言描述算法，让工具<strong>穷举所有可能的执行顺序</strong>。AWS
+用这种方法在 DynamoDB、S3 的设计中找到过需要 35
+步特定操作才会触发的问题。</p>
+<p><strong>⑤ 混沌工程</strong>。Netflix
+在线上<strong>随机关掉服务器</strong>，甚至模拟整个机房断电，检验系统是否真的扛得住。前提是有完善的监控和随时叫停的能力。</p>
+<h2 id="在代码里">在代码里</h2>
+<p><strong>确定性模拟</strong>在
+<a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/sim"><code>internal/sim</code></a>。所有节点在一个线程里运行，事件按（时间，序号）排在一个堆里；网络延迟、丢包、重复、分区、宕机重启、时钟快慢和跳变，全部由一个随机种子决定。前八章的演示都是在它里面跑的。</p>
+<p><strong>一致性检验</strong>在 <a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/check"><code>internal/check</code></a>，是正文
+Jepsen
+做法的一个小实现：记录每个操作的调用时间、返回时间和结果，然后搜索有没有一个“一次只执行一个操作”的顺序能解释所有结果（Wing
+与 Gong 的算法，加上 Lowe
+的记忆化）。每个操作能不能放在当前状态之后，由一个单机模型判断：</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode go"><code class="sourceCode go"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="cf">case</span> msg<span class="op">.</span>OpDeposit<span class="op">:</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    next <span class="op">=</span> b <span class="op">+</span> o<span class="op">.</span>Amount</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> next<span class="op">,</span> o<span class="op">.</span>Unknown <span class="op">||</span> <span class="op">(</span>o<span class="op">.</span>OK <span class="op">&amp;&amp;</span> o<span class="op">.</span>Balance <span class="op">==</span> next<span class="op">)</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="op">...</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="cf">case</span> msg<span class="op">.</span>OpBalance<span class="op">:</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> b<span class="op">,</span> o<span class="op">.</span>OK <span class="op">&amp;&amp;</span> o<span class="op">.</span>Balance <span class="op">==</span> b</span></code></pre></div>
+<p>超时、结果未知的操作，可以放在调用之后的任何位置，也可以根本不执行，检查器两种都试。</p>
+<p><strong>可观测性</strong>在
+<a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/obs"><code>internal/obs</code></a>。客户端给每个操作生成一个
+trace-id，放进它引起的每条消息；客户端和服务端都按这个 ID
+记录事件。指标记录计数和耗时分布，输出平均值、p50、p99。</p>
+<p>为了演示，服务端留了一个“错误开关”
+<code>UnsafeReads</code>：主机直接用本地数据回答读请求，不向多数派确认。它正是本章开头那个
+bug。</p>
+<h2 id="跑一跑">跑一跑</h2>
+<p><code>go run ./cmd/sim -step 9</code>：</p>
+<pre><code>-- A. 混沌测试 + 线性一致性检查 --
+6 个客户对两个账户并发存、取、查共 150 次，期间每 0.3 秒随机宕机、隔离或分区，丢包 5%。
+29 次操作重试过（同一个请求号，第 1 步）；0 次最终超时，结果未知——可能执行了也可能没有，检查器两种都试。
+检查器为每个操作在“调用”和“返回”之间找一个时刻，看能否排成一个单机顺序、
+且每个操作的返回值都对得上：能，历史是线性一致的。
+
+-- B. 两个平时测不出来的读 bug --
+leader 和读者甲被隔离到一边，同时 leader 的时钟慢到 20%（系统假设误差不超过 5%）；
+另一边选出新 leader，乙不停存钱。
+1) leader 直接读本地（“我是 leader，所以我的数据最新”）：检查失败。乙 在 394ms 已确认存款后余额是 110；甲 在 395ms 开始读，却读到 100。
+2) 租约读（第 4 步的租约，但时钟误差超出了假设）：检查失败。乙 在 394ms 已确认存款后余额是 110；甲 在 395ms 开始读，却读到 100。
+3) ReadIndex（读之前向多数派确认自己仍是 leader）：检查通过。
+旧 leader 不知道自己已被取代；它的租约按自己的慢时钟还没到期。单看每个答复都“合理”，
+只有把整段历史放在一起，才看出读到了已被覆盖的值。
+
+-- C. 一个请求为什么慢：trace 和指标 --
+5 个客户各存 20 笔；开始 30 毫秒后 leader n3 宕机。指标：
+  client.err.not_leader    10
+  client.ok                100
+  client.retries           20
+  client.timeouts          10
+  server.err.not_leader    29
+  client.latency           平均 21.9ms  p50 10.9ms  p99 229.5ms  最大 229.9ms
+平均值看起来还行，p99 才暴露出那几个慢请求。最慢的一个（230ms）的 trace：
+  +   0.0ms  客户2    开始 deposit 张三 1
+  +   0.0ms  客户2    发给 n3（第 1 次）
+  + 109.5ms  客户2    等 n3 超时
+  + 109.5ms  客户2    发给 n3（第 2 次）
+  + 219.5ms  客户2    等 n3 超时
+  + 219.5ms  客户2    发给 n1（第 3 次）
+  + 220.7ms  n1     收到请求
+  + 220.7ms  n1     写入日志 #16（任期 2），等多数派
+  + 225.8ms  n1     日志 #16 已提交并执行
+  + 225.8ms  n1     回复成功
+  + 229.9ms  客户2    完成</code></pre>
+<p>注意第二个 bug：租约读的代码本身没有错，错的是“时钟误差不超过
+5%”这个假设。旧主机的时钟慢到
+20%，它以为租约还没到期，其实新主机早已上任。第 4
+步说“误差超出预留，租约就不安全”，在这里被测试抓住了。</p>
+<h2 id="本章要点">本章要点</h2>
+<ul>
+<li>分布式系统的 bug
+往往取决于<strong>时机和故障的组合</strong>，难复现、难定位。</li>
+<li><strong>可观测性</strong>：trace-id 串起调用链，结构化日志，指标看
+<strong>P99</strong>。</li>
+<li><strong>测试</strong>：故障注入、Jepsen
+式检验、确定性模拟、形式化验证、混沌工程。</li>
+<li><strong>故障不是意外，而是常态</strong>。要假设它一定会发生，并主动去制造它、验证它。</li>
+</ul>
+<p><strong>下一步</strong>：系统要升级、要改配置、要加减机器，而服务不能停。</p>
+</article>
+<nav class="pager"><a class="prev" href="step-8.html"><small>上一章</small>第 8 步：一个服务变慢，拖垮整个系统</a><a class="next" href="step-10.html"><small>下一章</small>第 10 步：系统在运行中不断变化</a></nav>
+</main>
+</div>
+</body>
+</html>

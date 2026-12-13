@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 10 步：系统在运行中不断变化 · 从零推导分布式系统的挑战</title>
+<meta name="description" content="第 10 步：系统在运行中不断变化">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">从零推导分布式系统的挑战</a>
+  <nav class="links"><a href="ebook/%E4%BB%8E%E9%9B%B6%E6%8E%A8%E5%AF%BC%E5%88%86%E5%B8%83%E5%BC%8F%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%8C%91%E6%88%98.epub">EPUB</a><a href="https://github.com/xiaobaowan1988/distributed-system">GitHub</a></nav>
+  <button class="menu" aria-label="目录" onclick="document.body.classList.toggle('open')">目录</button>
+</header>
+<div class="layout">
+<aside class="toc"><ol>
+<li><a href="preface.html">写在前面</a></li>
+<li><a href="step-0.html"><span class="n">0</span>一台机器，一切都很简单</a></li>
+<li><a href="step-1.html"><span class="n">1</span>请求发出去，没有回音</a></li>
+<li><a href="step-2.html"><span class="n">2</span>机器坏了，于是多存几份</a></li>
+<li><a href="step-3.html"><span class="n">3</span>主机没响应了，换谁当主机？</a></li>
+<li><a href="step-4.html"><span class="n">4</span>每台机器都有自己的时钟</a></li>
+<li><a href="step-5.html"><span class="n">5</span>让所有机器对同一个顺序达成一致</a></li>
+<li><a href="step-6.html"><span class="n">6</span>网络断开时，只能二选一（CAP）</a></li>
+<li><a href="step-7.html"><span class="n">7</span>数据太多，拆开存（分片与分布式事务）</a></li>
+<li><a href="step-8.html"><span class="n">8</span>一个服务变慢，拖垮整个系统</a></li>
+<li><a href="step-9.html"><span class="n">9</span>bug 只偶尔出现，怎么找、怎么测？</a></li>
+<li class="current"><a href="step-10.html"><span class="n">10</span>系统在运行中不断变化</a></li>
+<li><a href="review.html">全书回顾</a></li>
+<li><a href="appendix.html">附录：代码导读</a></li>
+</ol></aside>
+<main>
+<article class="chapter"><p class="kicker">第 10 步 · <span class="tag cost">代价</span>系统要不停地改</p><h1>系统在运行中不断变化</h1>
+<h2 id="场景">场景</h2>
+<p>系统不是建好就不再动的：每周发布新版本、修改配置、加机器减机器，而整个过程中<strong>服务不能停</strong>。</p>
+<p>现实中<strong>，大部分线上事故不是硬件坏了，而是人做变更引起的。</strong></p>
+<h2 id="问题-1新旧版本同时在线">问题 1：新旧版本同时在线</h2>
+<p>升级只能<strong>一台一台地换</strong>（滚动升级），这期间新旧版本<strong>同时在线、互相通信</strong>。</p>
+<p>例子：新版本给账户增加了“币种”字段。</p>
+<pre><code>V2 写入：
+  {账户: 张三, 余额: 100, 币种: 美元}
+
+V1 读到：不认识“币种”，直接忽略
+V1 改余额后写回：
+  {账户: 张三, 余额: 70}
+  ↑ “币种”被抹掉了</code></pre>
+<p>V1 没报任何错，数据却<strong>悄悄损坏</strong>了。反过来，V2 收到 V1
+发来的、没有“币种”的消息，如果默认它一定存在，就会直接崩溃。</p>
+<p><strong>补救：数据格式向前、向后兼容。</strong></p>
+<ul>
+<li><strong>新代码能读旧数据</strong>：缺少的新字段要有合理的默认值。</li>
+<li><strong>旧代码能读新数据</strong>：不认识的字段要<strong>保留并原样写回</strong>。</li>
+<li><strong>字段只增不删，不改含义</strong>，字段编号不能挪作他用。Protobuf、Avro
+就是为此设计的。</li>
+</ul>
+<p><strong>补救：大改动拆成多次发布（先扩展、后收缩）</strong>。比如把“余额”从“元”改成“分”：</p>
+<pre><code>第 1 次：加新字段“余额（分）”，新旧都写
+第 2 次：补全历史数据到新字段
+第 3 次：读取改用新字段
+第 4 次：不再写旧字段
+第 5 次：删除旧字段</code></pre>
+<p>每一步都<strong>能单独回滚</strong>，任何时刻新旧版本混合运行都不出错。慢，但安全。</p>
+<h2 id="问题-2改配置一次改坏全部">问题 2：改配置，一次改坏全部</h2>
+<pre><code>运维把超时从 &quot;500ms&quot; 改成了 &quot;500&quot;
+新配置推送到全部 1000 台机器
+程序把 &quot;500&quot; 理解成 500 微秒
+→ 所有请求超时 → 整个服务瘫痪</code></pre>
+<p>代码变更有评审、有测试，配置变更却常常“改个数字就上线”，而且<strong>一推就是全部机器</strong>，影响往往比代码
+bug 更大。</p>
+<p><strong>补救：配置要像代码一样对待。</strong></p>
+<ul>
+<li><strong>校验</strong>：推送前检查格式和取值范围。</li>
+<li><strong>金丝雀发布</strong>：先推 1% 的机器，观察错误率和延迟，再推
+10%、50%、100%。</li>
+<li><strong>分批、分地区推送</strong>：一次只影响一个机房。</li>
+<li><strong>自动回滚</strong>：指标变差就自动恢复旧配置。</li>
+<li><strong>功能开关</strong>：新功能代码先上线但默认关闭，出问题一键关掉，不必重新发布。</li>
+</ul>
+<h2 id="问题-3加减机器时多数派会出问题">问题
+3：加减机器时，“多数派”会出问题</h2>
+<p>共识组从 3 台（B1、B2、B3）扩成 5 台（加上
+B4、B5）。如果每台机器<strong>各自</strong>切换到新配置，切换有先有后：</p>
+<pre><code>B1、B2 还用旧配置（3 台）：
+  2 票，在 3 台中占多数 → 选 B1
+B3、B4、B5 已用新配置（5 台）：
+  3 票，在 5 台中占多数 → 选 B3</code></pre>
+<p><strong>同时出现了两个主机</strong>，又回到了第 3 步的脑裂。</p>
+<p><strong>补救：</strong></p>
+<ul>
+<li><strong>一次只加或减一台</strong>：新旧配置的多数派一定有交集。</li>
+<li>或者用<strong>联合共识</strong>：过渡期间，一个决定必须<strong>同时</strong>在新旧两个配置里都获得多数才生效。</li>
+</ul>
+<p>配置变更本身，也必须通过共识来完成。</p>
+<h2 id="问题-4服务不停数据还要搬家">问题 4：服务不停，数据还要搬家</h2>
+<p>扩容要把一部分分片搬到新机器，而搬的过程中数据<strong>还在不断被修改</strong>。常见做法：</p>
+<pre><code>1. 复制：拷贝现有数据到新机器
+   （旧机器照常服务）
+2. 追赶：把拷贝期间的新修改
+   按日志补到新机器
+3. 切换：短暂暂停写入（毫秒级），
+   补完最后的日志，路由指向新机器
+4. 清理：确认无误后删除旧数据</code></pre>
+<p>每一步出错都要能回退；切换时还要用任期号或版本号，防止旧机器继续接收写入。</p>
+<h2 id="在代码里">在代码里</h2>
+<p><strong>兼容的数据格式</strong>：<a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/codec"><code>internal/codec</code></a>
+解码时把不认识的字段存进 <code>Unknown</code>，编码时原样写回：</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode go"><code class="sourceCode go"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>unk<span class="op">,</span> _ <span class="op">:=</span> codec<span class="op">.</span>Decode<span class="op">(</span>data<span class="op">,</span> <span class="op">&amp;</span>record<span class="op">)</span>  <span class="co">// 不认识的字段留在 unk</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>record<span class="op">.</span>Status <span class="op">=</span> <span class="st">&quot;done&quot;</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>out<span class="op">,</span> _ <span class="op">:=</span> codec<span class="op">.</span>Encode<span class="op">(</span>record<span class="op">,</span> unk<span class="op">)</span>    <span class="co">// 改完写回，新字段还在</span></span></code></pre></div>
+<p><strong>成员变更</strong>：<a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/raft"><code>internal/raft</code></a>
+一次只加或减一台。配置变更本身是一条特殊的日志，追加时就生效；上一条变更还没提交时，拒绝下一条：</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode go"><code class="sourceCode go"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> r<span class="op">.</span>pendingConfig<span class="op">()</span> <span class="op">{</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="dv">0</span><span class="op">,</span> fmt<span class="op">.</span>Errorf<span class="op">(</span><span class="st">&quot;a configuration change is already in progress&quot;</span><span class="op">)</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>主机把自己移出组时，等这条变更提交后再退位。被移除的机器还以为自己是成员，可能会发起选举；其他机器刚听到过主机的心跳，会忽略它的拉票。</p>
+<p><strong>在线搬迁</strong>：一个槽从一个组搬到另一个组，由元数据组的主机一步步推动，每一步都写进相关组的日志，可以重发：</p>
+<ol type="1">
+<li><strong>冻结</strong>：原来的组把这个槽标记为冻结，之后的请求回
+<code>locked</code>；等槽里没有跨组事务的锁了，导出账户和编号表。</li>
+<li><strong>导入</strong>：新组导入数据，开始负责这个槽。</li>
+<li><strong>切换</strong>：元数据组修改分片表，版本号加
+1，并广播出去。</li>
+<li><strong>清理</strong>：原来的组删除这个槽的数据，之后的请求回
+<code>wrong_group</code>，客户端去取新分片表。</li>
+</ol>
+<p>编号表随数据一起搬：迁移前执行过、只是答复丢了的请求，到新组重试，仍会被认出来。这一点和正文“复制、追赶、切换”的做法不同：这里的冻结期很短（只等跨组事务结束），所以没有单独的追赶阶段。</p>
+<p><strong>配置</strong>：<a class="code-link" href="https://github.com/xiaobaowan1988/distributed-system/tree/claude/wonderful-edison-v0jmhh/internal/config"><code>internal/config</code></a>
+把时长定义成带单位的类型（裸数字 <code>500</code>
+会被拒绝），拒绝不认识的字段（拼错的配置项不会悄悄变成默认值），并检查配置项之间的关系。这些关系都来自前面几章的假设，比如：</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode go"><code class="sourceCode go"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> c<span class="op">.</span>SessionTTL<span class="op">.</span>D<span class="op">()</span> <span class="op">&lt;</span> <span class="dv">2</span><span class="op">*</span>c<span class="op">.</span>ClientBudget<span class="op">.</span>D<span class="op">()+</span><span class="dv">2</span><span class="op">*</span>election <span class="op">{</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    <span class="co">// 第 1 步：编号表删得比客户端重试得还早，重试就会被执行两次</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<h2 id="跑一跑">跑一跑</h2>
+<p><code>go run ./cmd/sim -step 10</code>：</p>
+<pre><code>-- A. 滚动升级：新旧版本同时在线 --
+新版本节点写下一条转账记录：{&quot;from&quot;:&quot;张三&quot;,&quot;to&quot;:&quot;李四&quot;,&quot;amount&quot;:50,&quot;status&quot;:&quot;pending&quot;,&quot;memo&quot;:&quot;房租&quot;}
+旧版本节点读出来、改状态、写回（普通结构体）：{&quot;from&quot;:&quot;张三&quot;,&quot;to&quot;:&quot;李四&quot;,&quot;amount&quot;:50,&quot;status&quot;:&quot;done&quot;} —— 备注没了。
+旧版本节点保留不认识的字段再写回：{&quot;amount&quot;:50,&quot;from&quot;:&quot;张三&quot;,&quot;memo&quot;:&quot;房租&quot;,&quot;status&quot;:&quot;done&quot;,&quot;to&quot;:&quot;李四&quot;} —— 备注还在。
+
+-- B. 在线换机器：raft 组 {n1, n2, n3} 换成 {n1, n2, n4}，客户端一直在存钱 --
+1) 启动 n4，leader n3 提议“加入 n4”：组变成 4 台，多数派是 3。n4 从日志追上进度。
+   n4 已执行到第 227 条（leader 在第 229 条），投票成员：n1、n2、n3、n4
+2) 提议“移除 n3”，提交后关掉 n3。现在的成员：n1、n2、n4
+3) 再关掉老成员 n2：剩下的两台仍是 {n1, n2, n4} 的多数派，照常服务。
+期间 406 笔存款全部成功，最慢一笔 182ms；n4 上张三余额 506 = 100 + 406。
+为什么一次只换一台：从 {1,2,3} 直接换成 {1,4,5}，旧多数派 {2,3} 和新多数派 {4,5}
+可能同时存在、互不相交，各选一个 leader。一次只加或只减一台，新旧多数派总有交集。
+
+-- C. 在线迁移分片：把张三所在的槽从一个组搬到另一个组，客户端照常存钱 --
+槽 59（张三、同槽32、同槽119、同槽155）从组 3 搬到组 1。元数据组驱动的步骤：冻结 → 导入 → 切换路由并删除旧数据 → 完成。
+每一步都写进相关组的 raft 日志，可以重发、不怕 leader 宕机。分片表版本 1 → 2。
+迁移期间 833 笔存款全部成功，最慢一笔 279ms（冻结期间收到 locked，旧组之后回 wrong_group，
+客户端去元数据组取新分片表再重试）。新组上这 4 个账户合计 1233 = 4×100 + 833；旧组已没有这些账户：true。
+会话表随账户一起搬：迁移前执行过、答复丢失的请求，到新组重试也不会再执行一次。
+
+-- D. 配置也要校验 --
+一份看起来正常的配置：{&quot;tick&quot;:&quot;10ms&quot;,&quot;election_ticks&quot;:3,&quot;heartbeat_ticks&quot;:1,&quot;max_drift&quot;:0.05,&quot;max_latency&quot;:&quot;5ms&quot;,&quot;client_timeout&quot;:&quot;100ms&quot;,&quot;client_budget&quot;:&quot;10s&quot;,&quot;session_ttl&quot;:&quot;10s&quot;,&quot;group_size&quot;:4,&quot;capacity&quot;:2,&quot;max_queue&quot;:200}
+  ✗ election_ticks（3）至少要是心跳间隔（1）的 5 倍，否则丢几个心跳就会触发选举
+  ✗ 选举超时（30ms）要远大于网络延迟（5ms），否则 leader 会被无故换掉
+  ✗ session_ttl（10s）要超过客户端总时限（10s）的两倍再加上故障切换时间，否则重试会被执行两次（第 1 步）
+  ✗ group_size 4：应为不小于 3 的奇数（偶数台并不能多容忍一台故障，第 3 步）
+  ✗ 队列排满要等 1s，超过 client_timeout 100ms：排在后面的请求全会超时（第 8 步）
+每条都对应前面某一步的假设：选举超时（第 3 步）、会话保留时间（第 1 步）、组大小（第 3 步）、队列长度（第 8 步）。</code></pre>
+<h2 id="本章要点">本章要点</h2>
+<ul>
+<li>分布式系统<strong>始终处于变化之中</strong>，变更是事故的最大来源。</li>
+<li><strong>新旧版本同时运行</strong>：数据格式双向兼容；大改动拆成多次、每次可回滚的发布。</li>
+<li><strong>配置和代码一样要谨慎</strong>：校验、金丝雀、分批推送、自动回滚、功能开关。</li>
+<li><strong>成员变更</strong>也是共识问题：一次变一台，或用联合共识。</li>
+<li><strong>在线迁移</strong>：复制、追赶、短暂切换、清理。</li>
+</ul>
+</article>
+<nav class="pager"><a class="prev" href="step-9.html"><small>上一章</small>第 9 步：bug 只偶尔出现，怎么找、怎么测？</a><a class="next" href="review.html"><small>下一章</small>全书回顾</a></nav>
+</main>
+</div>
+</body>
+</html>
