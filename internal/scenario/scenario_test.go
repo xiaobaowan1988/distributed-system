@@ -3,6 +3,7 @@ package scenario
 import (
 	"fmt"
 	"io"
+	"strings"
 	"testing"
 )
 
@@ -21,5 +22,22 @@ func TestSteps(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestDeterministic checks that a seed always gives the same run: a failure
+// found with a seed can be replayed exactly (step 9). Step 0 runs real
+// threads and is left out.
+func TestDeterministic(t *testing.T) {
+	for _, st := range Steps() {
+		if st.N == 0 {
+			continue
+		}
+		var a, b strings.Builder
+		st.Run(&a, 1)
+		st.Run(&b, 1)
+		if a.String() != b.String() {
+			t.Errorf("step %d: two runs with seed 1 differ", st.N)
+		}
 	}
 }

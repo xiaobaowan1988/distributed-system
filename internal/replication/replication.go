@@ -257,7 +257,8 @@ func (r *Replica) request(env actor.Env, m msg.Message) {
 		// A retry. If the write is still waiting for acknowledgements, the
 		// retry waits with it: answering now would confirm a write that
 		// is not replicated yet.
-		for v, ws := range r.waiting {
+		for _, v := range r.waitingVersions() {
+			ws := r.waiting[v]
 			for _, w := range ws {
 				if w.resp.Client == req.Client && w.resp.Seq == req.Seq {
 					r.waiting[v] = append(ws, waiter{to: m.From, resp: w.resp})
@@ -349,8 +350,8 @@ func (r *Replica) onAppend(env actor.Env, from string, a appendMsg) {
 func (r *Replica) becomeBackup(env actor.Env, epoch uint64, primary string) {
 	if r.IsPrimary() {
 		env.Logf("看到更高的任期 %d，让位给 %s", epoch, primary)
-		for v, ws := range r.waiting {
-			for _, w := range ws {
+		for _, v := range r.waitingVersions() {
+			for _, w := range r.waiting[v] {
 				w.resp.Err, w.resp.Leader = msg.ErrNotLeader, primary
 				reply(env, w.to, w.resp)
 			}
@@ -378,7 +379,8 @@ func (r *Replica) onAck(env actor.Env, from string, a ackMsg) {
 
 // release answers the writes that are now replicated enough.
 func (r *Replica) release(env actor.Env) {
-	for v, ws := range r.waiting {
+	for _, v := range r.waitingVersions() {
+		ws := r.waiting[v]
 		n := 1 // the primary itself
 		for _, p := range r.cfg.Peers {
 			if p != r.id && r.match[p] >= v {
@@ -496,4 +498,15 @@ func (r *Replica) Has(client string, seq uint64) bool {
 		}
 	}
 	return false
+}
+
+// waitingVersions returns the versions with waiting clients, in order, so
+// that replies go out in the same order on every run.
+func (r *Replica) waitingVersions() []int {
+	vs := make([]int, 0, len(r.waiting))
+	for v := range r.waiting {
+		vs = append(vs, v)
+	}
+	sort.Ints(vs)
+	return vs
 }

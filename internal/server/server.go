@@ -606,8 +606,13 @@ func (s *Server) broadcastMap(g *group) {
 	}
 	body, _ := json.Marshal(g.fsm.Map)
 	seen := map[string]bool{}
-	for _, ms := range g.fsm.Map.Groups {
-		for _, n := range ms {
+	var gs []int
+	for id := range g.fsm.Map.Groups {
+		gs = append(gs, id)
+	}
+	sort.Ints(gs)
+	for _, id := range gs {
+		for _, n := range g.fsm.Map.Groups[id] {
 			if !seen[n] && n != s.cfg.ID {
 				seen[n] = true
 				s.env.Send(msg.Message{Kind: msg.KBody, From: s.cfg.ID, To: n, Topic: "map", Body: body})

@@ -307,7 +307,7 @@ func (r *Raft) campaign() {
 		r.becomeLeader()
 		return
 	}
-	for p := range r.voters {
+	for _, p := range r.Voters() {
 		if p != r.cfg.ID {
 			r.send(p, msg.KVote, msg.Raft{LastIndex: r.st.LastIndex(), LastTerm: r.lastTerm()})
 		}
@@ -401,7 +401,7 @@ func (r *Raft) startRead(p pendingRead) {
 func (r *Raft) broadcast() {
 	r.round++
 	r.roundSent[r.round] = r.cfg.Now()
-	for p := range r.voters {
+	for _, p := range r.Voters() {
 		if p != r.cfg.ID {
 			r.sendAppend(p)
 		}
