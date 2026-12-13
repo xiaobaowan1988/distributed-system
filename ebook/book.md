@@ -2018,6 +2018,8 @@ if c.SessionTTL.D() < 2*c.ClientBudget.D()+2*election {
 
 ![同样的问题，两条路线。左边是本书的一致优先路线，右边是可用优先路线。红框是丢掉一个单机保证的步骤，红虚线连起两边丢掉的同一个保证。](images/routes.png)
 
+[▶ 看动画版：可用优先这条路线，一步步演一遍](https://distributedtales.dev/chain.html?route=avail)
+
 沿着右边走一遍：
 
 0. **一台机器**：五个保证都在。

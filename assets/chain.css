@@ -102,3 +102,15 @@
 #chain .cite { font-size: .8em; vertical-align: .1em; margin: 0 .1em; }
 #chain .cap-src { font-size: .82rem; color: var(--muted); margin: .5rem 0 0; padding-top: .4rem; border-top: 1px dashed var(--line); }
 #chain .cap-src:empty { display: none; }
+
+/* Route switch: 一致优先 / 可用优先 */
+#chain .route { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: 0 0 .6rem; }
+#chain .route .label { font-size: .85rem; color: var(--muted); }
+#chain .route button { font: inherit; font-size: .85rem; padding: .15rem .7rem; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--c-line); background: transparent; color: var(--c-line); }
+#chain .route button.on { background: var(--c-line); color: #fff; }
+#chain .route button[data-r="avail"] { border-color: #3d8b5a; color: #3d8b5a; }
+#chain .route button[data-r="avail"].on { background: #3d8b5a; color: #fff; }
+#chain .ring { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 5; opacity: .6; }
+#chain .key { fill: var(--c-line); }
+#chain .keylabel { font-size: 12.5px; fill: var(--c-line); }
