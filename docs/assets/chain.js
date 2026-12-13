@@ -206,6 +206,12 @@
     if (flash) { c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash"); }
   }
 
+  function pulseChips() {
+    chips.forEach((c, k) => setTimeout(() => {
+      c.classList.remove("pulse"); void c.offsetWidth; c.classList.add("pulse");
+    }, k * 500));
+  }
+
   function clearStage() {
     svg.getAnimations({ subtree: true }).forEach(a => a.cancel());
     for (const k in L) L[k].replaceChildren();
@@ -239,6 +245,38 @@
       for (let r = 0; r < 2; r++) for (let k = 0; k < 4; k++) fl.push(msg("u" + k, "s", "请求", { dur: 900 + r * 350 }));
       await Promise.all(fl);
       note("n", 320, 240, "扛不住 · 会坏 · 离得远", "bad");
+      await say("问题", "只好用多台机器。可机器之间没有共用的内存，想知道别处的情况，只能发消息；消息可能迟到，也可能丢。");
+
+      // The two generals: why no fact can become common knowledge.
+      clearStage();
+      const v = el("g", { class: "valley" }, L.back);
+      el("rect", { x: 168, y: 40, width: 144, height: 290, rx: 14 }, v);
+      el("text", { x: 240, y: 70, "text-anchor": "middle" }, v, "山谷（敌军）");
+      box("A", 82, 180, { title: "将军甲", lines: ["西山"], w: 152 });
+      box("B", 398, 180, { title: "将军乙", lines: ["东山"], w: 152 });
+      await say("说明", "一个老问题，叫两将军问题：两支军队隔着山谷，约好同时进攻才能赢。只能派信使穿过山谷传信，信使可能被截。");
+      await msg("A", "B", "明早进攻");
+      setLine("B", 0, "知道：明早进攻", "info");
+      note("a", 82, 250, "乙收到了吗？", "bad");
+      await wait(1200);
+      await msg("B", "A", "收到");
+      setLine("A", 0, "知道：乙收到了", "info");
+      note("a", 82, 250, "放心了", "good");
+      note("b", 398, 250, "甲收到我的回信了吗？", "bad");
+      await say("说明", "乙也不敢动：要是回信被截，甲以为乙没收到，就不会进攻，乙单独进攻必败。");
+      await msg("A", "B", "收到你的收到");
+      setLine("B", 0, "知道：甲收到了回信", "info");
+      note("b", 398, 250, "放心了", "good");
+      note("a", 82, 250, "乙收到这封了吗？", "bad");
+      await wait(1200);
+      await msg("B", "A", "收到你的收到的收到", { lost: true });
+      note("b", 398, 250, "这封送到了吗？", "bad");
+      await say("问题", "无论来回多少次，最后一封信总可能被截。发最后一封的人，永远不能确定对方知道了。");
+      unnote("a"); unnote("b");
+      note("c", 240, 300, "只靠可能丢失的消息，没法让双方同时确定", "next");
+      await say("说明", "推广开来：只靠可能迟到、可能丢失的消息，没有哪件事能让各方同时确定“大家都知道了”。这一条能证明，是全书的根。");
+      pulseChips();
+      await say("说明", "单机的五个保证，都是靠共用内存白得的“大家都知道的事”：做了没有、现在的值、还活着吗、谁先谁后、归谁做。换成网络，它们会因为这同一个原因，在第 1、2、3、4、7 步依次丢掉。");
       await next(0);
     },
 
@@ -640,7 +678,7 @@
     // finale
     async () => {
       el("image", { href: "ebook/images/chain.png", x: 140, y: 6, width: 200, height: 348 }, L.back);
-      await say("说明", "五个保证在第 1、2、3、4、7 步丢掉：原来靠共用内存直接知道的事，现在只能靠可能迟到、可能送不到的消息。其余五步的起点都是上一步补救的代价。每一环都是上一个补救的副作用。");
+      await say("说明", "五个保证在第 1、2、3、4、7 步丢掉：原来靠共用内存直接知道的事，现在只能靠可能迟到、可能送不到的消息；两将军问题说明，这样的消息让任何事都没法“大家同时确定”。其余五步的起点都是上一步补救的代价。每一环都是上一个补救的副作用。");
     },
   ];
   const LAST = SCENES.length - 1;
