@@ -1,21 +1,23 @@
-// Animation of the ten-step chain (chain.html). Data comes from
-// scripts/draw_chain.py through window.CHAIN, written by build_site.py.
+// chain.html: each of the ten steps acted out with machines and messages.
+// Step titles, guarantees and the "new problem" of each step come from
+// scripts/draw_chain.py through window.CHAIN (written by build_site.py).
 (function () {
+  "use strict";
   const D = window.CHAIN;
   const NS = "http://www.w3.org/2000/svg";
-  const W = 420, X = 20, CW = 380, CH = 66, GAP = 82, TOP = 24, STEP = CH + GAP;
-  const HOLD = 5200;          // how long a scene stays before auto-advancing
-  const LAST = D.nodes.length; // scene LAST is the overview
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const ABORT = { abort: true };
+  // ?speed=4 plays four times as fast (handy for checking all scenes).
+  const SPEED = Math.max(0.25, +new URLSearchParams(location.search).get("speed") || 1);
 
   const root = document.getElementById("chain");
   const svg = root.querySelector("svg");
-  const cap = root.querySelector(".cap");
   const capHead = root.querySelector(".cap-head");
+  const capList = root.querySelector(".cap-list");
   const chips = [...root.querySelectorAll(".chip")];
+  const pills = [...root.querySelectorAll(".steps button")];
   const playBtn = root.querySelector(".play");
-  const dotsBox = root.querySelector(".dots");
 
+  // ---------- drawing primitives ----------
   function el(name, attrs, parent, text) {
     const e = document.createElementNS(NS, name);
     for (const k in attrs) e.setAttribute(k, attrs[k]);
@@ -23,168 +25,661 @@
     if (parent) parent.appendChild(e);
     return e;
   }
+  const L = {};
+  for (const k of ["back", "box", "note", "msg"]) L[k] = el("g", { class: "layer-" + k }, svg);
 
-  // Build the whole chain once; scenes only toggle classes.
-  const world = el("g", {}, svg);
-  const cards = [], edges = [], badges = [];
-  D.nodes.forEach(([n, title, remedy, lost], i) => {
-    const y = TOP + i * STEP;
-    if (i > 0) {
-      const g = el("g", { class: "edge" }, world);
-      const y1 = y - GAP + 4, y2 = y - 6;
-      el("line", { x1: 44, y1, x2: 44, y2, pathLength: 1 }, g);
-      el("path", { d: `M38,${y2 - 8} L44,${y2} L50,${y2 - 8}`, class: "head" }, g);
-      el("text", { x: 60, y: (y1 + y2) / 2 - 4, class: "elabel" }, g, "新问题");
-      el("text", { x: 60, y: (y1 + y2) / 2 + 16, class: "etext" }, g, D.edges[i - 1]);
-      edges[i] = g;
-    }
-    const g = el("g", { class: "card" + (lost ? " is-lost" : "") }, world);
-    el("rect", { x: X, y, width: CW, height: CH, rx: 12 }, g);
-    el("text", { x: X + 16, y: y + 27, class: "num" }, g, `第 ${n} 步`);
-    el("text", { x: X + (n >= 10 ? 92 : 84), y: y + 27, class: "title" }, g, title);
-    el("text", { x: X + 16, y: y + 52, class: "remedy" }, g, remedy);
-    cards[i] = g;
-    if (lost) {
-      const b = el("g", { class: "badge" }, world);
-      const label = "丢掉 " + lost, bw = 22 + label.length * 12.5, bx = X + CW - bw - 10, by = y - 12;
-      el("rect", { x: bx, y: by, width: bw, height: 24, rx: 12 }, b);
-      el("text", { x: bx + bw / 2, y: by + 17, "text-anchor": "middle" }, b, label);
-      badges[i] = b;
-    }
-  });
-  const total = TOP * 2 + D.nodes.length * STEP - GAP;
-
-  // Camera: tween the viewBox.
-  let vb = [0, 0, W, 380], anim = 0;
-  function setVB(v) { vb = v; svg.setAttribute("viewBox", v.join(" ")); }
-  function frameFor(scene) {
-    if (scene >= LAST) {
-      const h = total, w = Math.max(W, h * 1.05);
-      return [(W - w) / 2, 0, w, h];
-    }
-    const cy = TOP + scene * STEP + CH / 2;
-    return [0, Math.max(-10, cy - 280), W, 380];
-  }
-  function moveTo(target, instant) {
-    cancelAnimationFrame(anim);
-    if (instant || reduce) return setVB(target);
-    const from = vb.slice(), t0 = performance.now(), dur = 900;
-    const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-    (function tick(now) {
-      const t = Math.min(1, (now - t0) / dur), k = ease(t);
-      setVB(from.map((a, i) => a + (target[i] - a) * k));
-      if (t < 1) anim = requestAnimationFrame(tick);
-    })(t0);
+  function tw(s, size) {
+    let w = 0;
+    for (const ch of s) w += ch.charCodeAt(0) > 255 ? size : size * 0.6;
+    return w;
   }
 
-  // Scene state.
-  let scene = 0, playing = !reduce, timers = [];
-  function clearTimers() { timers.forEach(clearTimeout); timers = []; }
-  function later(ms, f) { timers.push(setTimeout(f, reduce ? 0 : ms)); }
+  let token = 0, paused = false, scene = 0;
+  const B = {}, N = {}, X = {};
 
-  function lostIndex(i) {
-    const lost = D.nodes[i][3];
-    return lost ? D.guarantees.indexOf(lost) : -1;
-  }
+  function check(t) { if (t !== token) throw ABORT; }
 
-  // Put everything up to scene s-1 in its final state, instantly.
-  function settle(s) {
-    root.classList.add("instant");
-    cards.forEach((c, i) => c.classList.toggle("shown", i < s));
-    edges.forEach((e, i) => e && e.classList.toggle("shown", i < s));
-    badges.forEach((b, i) => b && b.classList.toggle("shown", i < s));
-    chips.forEach(c => c.classList.remove("lost", "flash"));
-    for (let i = 0; i < Math.min(s, LAST); i++) {
-      const g = lostIndex(i);
-      if (g >= 0) chips[g].classList.add("lost");
-    }
-    void svg.getBoundingClientRect();
-    root.classList.remove("instant");
-  }
-
-  function caption(s) {
-    if (s >= LAST) {
-      capHead.textContent = "整条链";
-      cap.textContent = "四个保证在第 1、2、4、7 步丢掉，其余六步的起点都是上一步补救的代价。每一环都是上一个补救的副作用。";
-    } else {
-      const [n, title, , lost] = D.nodes[s];
-      capHead.textContent = `第 ${n} 步 · ${title}` + (lost ? `　丢掉 ${lost}` : "");
-      cap.textContent = D.story[s];
-    }
-    cap.classList.remove("in"); capHead.classList.remove("in");
-    void cap.offsetWidth;
-    cap.classList.add("in"); capHead.classList.add("in");
-  }
-
-  function show(s, animate) {
-    clearTimers();
-    scene = Math.max(0, Math.min(LAST, s));
-    settle(scene);
-    [...dotsBox.children].forEach((d, i) => d.classList.toggle("on", i === scene));
-    if (!animate) {
-      if (scene < LAST) {
-        cards[scene].classList.add("shown");
-        edges[scene] && edges[scene].classList.add("shown");
-        badges[scene] && badges[scene].classList.add("shown");
-        const g = lostIndex(scene);
-        if (g >= 0) chips[g].classList.add("lost");
-      } else settle(LAST + 1);
-      moveTo(frameFor(scene), true);
-      caption(scene);
-      schedule();
-      return;
-    }
-    moveTo(frameFor(scene));
-    if (scene >= LAST) {
-      settle(LAST + 1);
-      caption(scene);
-      schedule();
-      return;
-    }
-    // Arrow grows, then the new card arrives, then the guarantee is lost.
-    const e = edges[scene];
-    if (e) later(500, () => e.classList.add("shown"));
-    later(e ? 1300 : 300, () => { cards[scene].classList.add("shown"); caption(scene); });
-    const g = lostIndex(scene);
-    if (g >= 0) later(e ? 2000 : 1000, () => {
-      badges[scene].classList.add("shown");
-      chips[g].classList.add("flash", "lost");
+  function wait(ms) {
+    const t = token;
+    return new Promise((res, rej) => {
+      let left = ms / SPEED;
+      const iv = setInterval(() => {
+        if (t !== token) { clearInterval(iv); rej(ABORT); return; }
+        if (!paused) left -= 50;
+        if (left <= 0) { clearInterval(iv); res(); }
+      }, 50);
     });
-    schedule(e ? 1300 : 300);
   }
 
-  function schedule(extra = 0) {
-    if (!playing) return;
-    if (scene >= LAST) return setPlaying(false);
-    later(extra + HOLD, () => show(scene + 1, true));
+  function fadeIn(e) {
+    const a = e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400 });
+    if (paused) a.pause();
   }
 
-  function setPlaying(p) {
-    playing = p;
-    playBtn.textContent = p ? "暂停" : (scene >= LAST ? "重播" : "播放");
-    playBtn.setAttribute("aria-pressed", p);
+  // A machine or a client: centre (x, y), a title and lines of state.
+  function box(id, x, y, o = {}) {
+    if (B[id]) del(id);
+    const lines = o.lines || [];
+    const ts = 15, ls = 14;
+    const w = Math.max(o.w || 0, 64, tw(o.title || "", ts) + 24, ...lines.map(l => tw(l, ls) + 22));
+    const rows = (o.title != null ? 1 : 0) + lines.length;
+    const h = rows * 19 + 14;
+    const g = el("g", { class: "box " + (o.kind || "server") }, L.box);
+    el("rect", { x: x - w / 2, y: y - h / 2, width: w, height: h, rx: 9 }, g);
+    let ty = y - h / 2 + 20;
+    const title = o.title != null ? el("text", { x, y: ty, class: "bt", "text-anchor": "middle" }, g, o.title) : null;
+    if (title) ty += 19;
+    const ls_ = lines.map((l, i) => el("text", { x, y: ty + 19 * i, class: "bl", "text-anchor": "middle" }, g, l));
+    B[id] = { g, x, y, w, h, title, ls: ls_ };
+    fadeIn(g);
+    return B[id];
+  }
+  function del(id) { if (B[id]) { B[id].g.remove(); delete B[id]; } }
+  function setLine(id, i, text, mark) {
+    const t = B[id].ls[i];
+    t.textContent = text;
+    t.classList.remove("good", "bad", "info");
+    if (mark) {
+      t.classList.add(mark);
+      const a = t.animate([{ opacity: 0.15 }, { opacity: 1 }], { duration: 600 });
+      if (paused) a.pause();
+    }
+  }
+  function setTitle(id, text) { B[id].title.textContent = text; }
+  function cls(id, c, on = true) {
+    const b = B[id];
+    b.g.classList.toggle(c, on);
+    if (c === "down") {
+      if (on && !b.cross) {
+        const x1 = b.x - b.w / 2 + 8, x2 = b.x + b.w / 2 - 8, y1 = b.y - b.h / 2 + 6, y2 = b.y + b.h / 2 - 6;
+        b.cross = el("path", { d: `M${x1},${y1} L${x2},${y2} M${x2},${y1} L${x1},${y2}`, class: "cross" }, b.g);
+      } else if (!on && b.cross) { b.cross.remove(); b.cross = null; }
+    }
+  }
+  function note(id, x, y, text, kind = "muted") {
+    unnote(id);
+    N[id] = el("text", { x, y, class: "note " + kind, "text-anchor": "middle" }, L.note, text);
+    fadeIn(N[id]);
+  }
+  function unnote(id) { if (N[id]) { N[id].remove(); delete N[id]; } }
+  function wall(x, label) {
+    unwall();
+    const g = el("g", { class: "wall" }, L.back);
+    el("line", { x1: x, y1: 50, x2: x, y2: 345 }, g);
+    el("text", { x, y: 40, "text-anchor": "middle" }, g, label);
+    X.wall = g;
+    fadeIn(g);
+  }
+  function unwall() { if (X.wall) { X.wall.remove(); delete X.wall; } }
+  function bar(x, y, w, h) {
+    const g = el("g", { class: "bar" }, L.back);
+    el("rect", { x, y, width: w, height: h, rx: 4, class: "track" }, g);
+    const fill = el("rect", { x, y, width: 0, height: h, rx: 4, class: "fill" }, g);
+    X.bar = { g, fill, w };
+  }
+  function setBar(frac, kind) {
+    const b = X.bar;
+    b.fill.setAttribute("width", Math.max(0, Math.min(1, frac)) * b.w);
+    b.fill.setAttribute("class", "fill " + (kind || ""));
   }
 
-  for (let i = 0; i <= LAST; i++) {
-    const d = document.createElement("button");
-    d.setAttribute("aria-label", i < LAST ? `第 ${i} 步` : "整条链");
-    d.onclick = () => { setPlaying(false); show(i, false); };
-    dotsBox.appendChild(d);
+  function edge(b, tx, ty) {
+    const dx = tx - b.x, dy = ty - b.y;
+    if (!dx && !dy) return [b.x, b.y];
+    const s = Math.min((b.w / 2 + 4) / Math.abs(dx || 1e-9), (b.h / 2 + 4) / Math.abs(dy || 1e-9));
+    return [b.x + dx * s, b.y + dy * s];
   }
-  root.querySelector(".prev").onclick = () => { setPlaying(false); show(scene - 1, false); };
-  root.querySelector(".next").onclick = () => { setPlaying(false); show(scene + 1, true); };
+
+  // A message flying from one box to another. lost: dropped half way.
+  async function msg(a, b, label, o = {}) {
+    const t = token;
+    const A = B[a], Z = B[b];
+    const p1 = edge(A, Z.x, Z.y), p2 = edge(Z, A.x, A.y);
+    const end = o.lost ? [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2] : p2;
+    const w = tw(label, 12.5) + 16;
+    const g = el("g", { class: "pkt " + (o.kind || "req") }, L.msg);
+    el("rect", { x: -w / 2, y: -11, width: w, height: 22, rx: 11 }, g);
+    el("text", { x: 0, y: 4, "text-anchor": "middle" }, g, label);
+    const an = g.animate(
+      [{ transform: `translate(${p1[0]}px,${p1[1]}px)` }, { transform: `translate(${end[0]}px,${end[1]}px)` }],
+      { duration: (o.dur || 1100) * (o.lost ? 0.6 : 1) / SPEED, easing: "ease-in-out", fill: "forwards" });
+    if (paused) an.pause();
+    try { await an.finished; } catch (e) { /* cancelled */ }
+    check(t);
+    g.remove();
+    if (o.lost) {
+      const x = el("text", { x: end[0], y: end[1] + 8, class: "lostx", "text-anchor": "middle" }, L.msg, "✕");
+      await wait(800);
+      x.remove();
+    }
+  }
+  // Fire and forget (for floods); errors after an abort are ignored.
+  function fire(a, b, label, o) { msg(a, b, label, o).catch(() => {}); }
+  function both(...ps) { return Promise.all(ps); }
+
+  // ---------- captions and the chain strip ----------
+  const KINDS = { 问题: "problem", 丢掉: "lost", 补救: "fix", 说明: "info", 新问题: "next" };
+  function head(i) {
+    const [n, title, , lost] = D.nodes[i];
+    capHead.textContent = `第 ${n} 步 · ${title}` + (lost ? `　（丢掉 ${lost}）` : "");
+    capList.innerHTML = "";
+    setChain(i);
+  }
+  function cap(kind, text) {
+    capList.querySelectorAll("li.now").forEach(li => li.classList.remove("now"));
+    const li = document.createElement("li");
+    li.className = "now k-" + KINDS[kind];
+    const b = document.createElement("b");
+    b.textContent = kind;
+    li.appendChild(b);
+    li.appendChild(document.createTextNode(text));
+    capList.appendChild(li);
+    capList.scrollTop = capList.scrollHeight;
+  }
+  async function say(kind, text) {
+    cap(kind, text);
+    await wait(Math.max(1800, text.length * 75));
+  }
+  async function next(i) {
+    await say("新问题", D.edges[i] + `。这就是第 ${i + 1} 步的起点。`);
+  }
+  function setChain(i) {
+    pills.forEach((p, j) => {
+      p.classList.toggle("done", j < i);
+      p.classList.toggle("cur", j === i);
+    });
+    chips.forEach(c => c.classList.remove("lost", "flash"));
+    for (let j = 0; j < Math.min(i, D.nodes.length); j++) loseG(j, false);
+  }
+  function loseG(step, flash = true) {
+    const lost = D.nodes[step][3];
+    if (!lost) return;
+    const c = chips[D.guarantees.indexOf(lost)];
+    c.classList.add("lost");
+    if (flash) { c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash"); }
+  }
+
+  function clearStage() {
+    svg.getAnimations({ subtree: true }).forEach(a => a.cancel());
+    for (const k in L) L[k].replaceChildren();
+    for (const k in B) delete B[k];
+    for (const k in N) delete N[k];
+    for (const k in X) delete X[k];
+  }
+
+  const client = (id, x, y, title, line) => box(id, x, y, { title, lines: line ? [line] : [], kind: "client" });
+
+  // ---------- the scenes ----------
+  const SCENES = [
+    // 0: one machine
+    async () => {
+      client("z", 70, 180, "张三", "客户端");
+      box("s", 320, 180, { title: "服务器", lines: ["张三 1000", "锁：空闲"], w: 130 });
+      await say("说明", "张三要取 80 元。只有一台机器的时候：");
+      await msg("z", "s", "取 80");
+      setLine("s", 1, "锁：张三占用", "info");
+      await wait(600);
+      setLine("s", 0, "张三 920", "good");
+      await wait(600);
+      setLine("s", 1, "锁：空闲");
+      await msg("s", "z", "成功，余额 920", { kind: "rep" });
+      await say("说明", "一台机器白送四个保证：调用要么返回要么崩溃；只有一个时钟；只有一份数据，读到的就是最新的；一把锁让并发的请求排队。");
+      const us = [[60, 50], [60, 310], [190, 40], [190, 320]];
+      us.forEach(([x, y], k) => box("u" + k, x, y, { title: "用户", kind: "client small" }));
+      await wait(400);
+      cls("s", "hot");
+      const fl = [];
+      for (let r = 0; r < 2; r++) for (let k = 0; k < 4; k++) fl.push(msg("u" + k, "s", "请求", { dur: 900 + r * 350 }));
+      await Promise.all(fl);
+      note("n", 320, 240, "扛不住 · 会坏 · 离得远", "bad");
+      await next(0);
+    },
+
+    // 1: network calls, lose ①
+    async () => {
+      client("z", 70, 180, "张三", "客户端");
+      box("s", 360, 180, { title: "服务器", lines: ["张三 1000", " "], w: 160 });
+      el("line", { x1: 115, y1: 180, x2: 280, y2: 180, class: "link" }, L.back);
+      el("text", { x: 197, y: 160, class: "linklabel", "text-anchor": "middle" }, L.back, "网络");
+      await say("问题", "请求要走网络了。网络调用除了成功、失败，还有第三种结果：不知道。");
+      await msg("z", "s", "取 80");
+      setLine("s", 0, "张三 920", "good");
+      await msg("s", "z", "成功", { kind: "rep", lost: true });
+      note("q", 75, 240, "超时了……扣了没有？", "bad");
+      loseG(1);
+      await say("丢掉", "① 结果是确定的：超时了，不知道对方执行没有。");
+      await msg("z", "s", "取 80（重试）");
+      setLine("s", 0, "张三 840", "bad");
+      note("d", 360, 240, "扣了两次！", "bad");
+      await msg("s", "z", "成功", { kind: "rep" });
+      await wait(800);
+      unnote("q"); unnote("d");
+      await say("补救", "每个请求带一个唯一编号。服务端把编号和结果记进编号表，同一个编号再来，直接回上次的结果。");
+      setLine("s", 0, "张三 1000");
+      note("d", 360, 240, "重来一遍", "muted");
+      await wait(900);
+      unnote("d");
+      await msg("z", "s", "#7 取 80");
+      setLine("s", 0, "张三 920", "good");
+      setLine("s", 1, "编号表：#7 → 成功", "info");
+      await msg("s", "z", "成功", { kind: "rep", lost: true });
+      note("q", 75, 240, "超时，用同一个编号重试", "muted");
+      await msg("z", "s", "#7 取 80（重试）");
+      setLine("s", 1, "编号表：#7 → 成功", "good");
+      note("d", 360, 240, "#7 执行过，不再扣钱", "good");
+      await msg("s", "z", "成功，余额 920", { kind: "rep" });
+      await wait(800);
+      unnote("q");
+      note("d", 360, 240, "编号表只在这一台机器上", "next");
+      await next(1);
+    },
+
+    // 2: replicas, lose ③
+    async () => {
+      client("z", 70, 180, "张三", "客户端");
+      box("s", 330, 180, { title: "服务器", lines: ["张三 920", "编号表：#7"], w: 130 });
+      await wait(900);
+      cls("s", "down");
+      note("d", 330, 245, "硬盘坏了：余额和编号表都没了", "bad");
+      await say("问题", "只有一台机器，它一坏，数据就没了。");
+      del("s"); unnote("d");
+      box("A", 290, 180, { title: "A（主）", lines: ["张三 920"], kind: "server leader" });
+      box("B", 410, 75, { title: "B", lines: ["张三 920"] });
+      box("C", 410, 285, { title: "C", lines: ["张三 920"] });
+      await say("补救", "存三份。写入先到主机 A，A 复制给 B 和 C，多数派（两台）确认了才回复。");
+      await msg("z", "A", "取 80");
+      setLine("A", 0, "张三 840", "good");
+      const pc = msg("A", "C", "复制", { dur: 5200 });
+      pc.catch(() => {});
+      await msg("A", "B", "复制");
+      setLine("B", 0, "张三 840", "good");
+      await msg("B", "A", "收到", { kind: "rep" });
+      note("m", 290, 228, "2/3 已确认", "good");
+      await msg("A", "z", "成功", { kind: "rep" });
+      unnote("m");
+      cap("说明", "C 还没收到这次复制。这时张三去 C 上查余额：");
+      await msg("z", "C", "查余额", { dur: 800 });
+      await msg("C", "z", "920", { kind: "bad", dur: 800 });
+      note("q", 90, 240, "刚取了钱，怎么还是 920？", "bad");
+      loseG(2);
+      await say("丢掉", "③ 读到的就是最新的：副本有新有旧，读到哪份要看运气。");
+      await pc;
+      setLine("C", 0, "张三 840", "good");
+      unnote("q");
+      await say("补救", "读己之写：自己的读走主机，或者等副本追上自己写入的位置再读。");
+      await msg("z", "A", "查余额");
+      await msg("A", "z", "840", { kind: "rep" });
+      cls("A", "spot");
+      note("n", 290, 232, "所有写入都经过 A", "next");
+      await next(2);
+    },
+
+    // 3: failover
+    async () => {
+      client("z", 70, 180, "张三", "客户端");
+      box("A", 250, 180, { title: "A 主 · 任期 1", lines: ["张三 840"], kind: "server leader" });
+      box("B", 400, 75, { title: "B · 任期 1", lines: ["张三 840"] });
+      box("C", 400, 285, { title: "C · 任期 1", lines: ["张三 840"] });
+      await wait(700);
+      cls("A", "slow");
+      note("a", 250, 235, "卡住了（比如长时间 GC）", "muted");
+      await say("问题", "主机 A 没响应了。B、C 收不到它的心跳，以为它宕机了。");
+      await msg("B", "C", "选我当主机（任期 2）");
+      await msg("C", "B", "同意", { kind: "rep" });
+      setTitle("B", "B 主 · 任期 2"); cls("B", "leader"); setTitle("C", "C · 任期 2");
+      await say("说明", "B 拿到多数派（B、C）的票，成为任期 2 的主机。");
+      cls("A", "slow", false);
+      note("a", 250, 235, "我还是主机吧？", "bad");
+      await say("问题", "A 醒过来，还以为自己是主机：同时出现两个主机（脑裂），两边都可能接受写入。");
+      await msg("z", "A", "取 80");
+      await msg("A", "C", "复制（任期 1）");
+      await msg("C", "A", "拒绝：任期 1 < 2", { kind: "bad" });
+      cls("A", "leader", false); setTitle("A", "A · 任期 2");
+      note("a", 250, 235, "看到更高的任期，退下", "good");
+      await msg("A", "z", "我不是主机，去找 B", { kind: "rep" });
+      await say("补救", "多数派投票加任期号：旧任期的消息一律拒绝。再加租约：旧主机的租约到期前不选新主机，旧主机到期就自己停止服务。");
+      note("n", 400, 180, "租约：10 秒内我说了算", "next");
+      await next(3);
+    },
+
+    // 4: clocks, lose ②
+    async () => {
+      client("z", 70, 180, "张三", "客户端");
+      box("A", 330, 75, { title: "A", lines: ["钟 10:00:05", "手机 —"], w: 190 });
+      box("B", 330, 285, { title: "B（钟慢 3 秒）", lines: ["钟 10:00:02", "手机 —"], w: 190 });
+      await say("问题", "每台机器都有自己的时钟，快慢不一。租约靠时钟计时；如果再用时间戳判断谁先谁后，会怎样？");
+      await msg("z", "A", "改手机号 138");
+      setLine("A", 1, "手机 138 @10:00:05", "good");
+      await msg("A", "B", "同步");
+      setLine("B", 1, "手机 138 @10:00:05");
+      setLine("A", 0, "钟 10:00:06"); setLine("B", 0, "钟 10:00:03");
+      await wait(500);
+      await msg("z", "B", "改手机号 139（后改的）");
+      setLine("B", 1, "手机 139 @10:00:03", "info");
+      await msg("B", "A", "同步");
+      note("c", 330, 185, "10:00:03 早于 10:00:05，丢弃", "bad");
+      await wait(800);
+      await msg("A", "B", "同步");
+      setLine("B", 1, "手机 138 @10:00:05", "bad");
+      note("c", 330, 185, "后改的 139 被悄悄覆盖了", "bad");
+      loseG(4);
+      await say("丢掉", "② 只有一个时钟：每台机器的钟都不一样，时间戳排不出真正的先后，租约也可能重叠。");
+      unnote("c");
+      await say("补救", "测时长用单调时钟；排先后用逻辑时钟：每次通信把计数器带过去，收到的一方取较大值再加一；租约预留时钟误差。");
+      setLine("A", 0, "逻辑钟 5"); setLine("A", 1, "手机 138 @5");
+      setLine("B", 0, "逻辑钟 2"); setLine("B", 1, "手机 —");
+      await msg("A", "B", "同步（钟 5）");
+      setLine("B", 0, "逻辑钟 6", "good"); setLine("B", 1, "手机 138 @5");
+      await msg("z", "B", "改手机号 139");
+      setLine("B", 0, "逻辑钟 7"); setLine("B", 1, "手机 139 @7", "good");
+      await msg("B", "A", "同步（钟 7）");
+      setLine("A", 0, "逻辑钟 8"); setLine("A", 1, "手机 139 @7", "good");
+      note("c", 330, 185, "7 > 5：后改的赢了", "good");
+      await wait(1500);
+      note("c", 330, 185, "可两台机器同时收到的两个写，谁先谁后？", "next");
+      await next(4);
+    },
+
+    // 5: consensus
+    async () => {
+      client("z", 115, 60, "张三", "取 80");
+      client("y", 365, 60, "李四", "给张三存 50");
+      box("B", 115, 250, { title: "B", lines: ["张三 50"], w: 190 });
+      box("C", 365, 250, { title: "C", lines: ["张三 50"], w: 190 });
+      await say("问题", "排不出全局顺序，两台副本收到同样两个请求，顺序可能正好相反：");
+      await both(msg("z", "B", "取 80"), msg("y", "C", "存 50"));
+      setLine("B", 0, "50：取 80 余额不足", "bad");
+      setLine("C", 0, "张三 100", "info");
+      await both(msg("B", "C", "转发：取 80"), msg("C", "B", "转发：存 50"));
+      setLine("B", 0, "张三 100", "info");
+      setLine("C", 0, "张三 20", "info");
+      note("d", 240, 320, "同样两个请求，结果分叉：100 和 20", "bad");
+      await say("问题", "副本按不同顺序执行，结果就不同。");
+      clearStage();
+      client("z", 55, 75, "张三", "取 80");
+      client("y", 425, 75, "李四", "存 50");
+      box("A", 240, 75, { title: "A（主）", lines: ["张三 50", "日志：—", "提交到：0"], w: 180, kind: "server leader" });
+      box("B", 115, 280, { title: "B", lines: ["张三 50", "日志：—"], w: 180 });
+      box("C", 365, 280, { title: "C", lines: ["张三 50", "日志：—"], w: 180 });
+      await say("补救", "共识（Raft）：请求都交给主机 A，排进日志；日志复制到多数派才算提交；每台机器按日志顺序执行。");
+      await both(msg("y", "A", "存 50"), msg("z", "A", "取 80", { dur: 1500 }));
+      setLine("A", 1, "日志：1 存50 · 2 取80", "info");
+      const pc = msg("A", "C", "日志 1–2", { dur: 2200 });
+      pc.catch(() => {});
+      await msg("A", "B", "日志 1–2");
+      setLine("B", 1, "日志：1 存50 · 2 取80", "info");
+      await msg("B", "A", "收到", { kind: "rep" });
+      setLine("A", 2, "提交到：2（多数派）", "good");
+      setLine("A", 0, "张三 100"); await wait(500); setLine("A", 0, "张三 20", "good");
+      await pc;
+      setLine("C", 1, "日志：1 存50 · 2 取80", "info");
+      await both(msg("A", "B", "提交到 2"), msg("A", "C", "提交到 2"));
+      setLine("B", 0, "张三 20", "good"); setLine("C", 0, "张三 20", "good");
+      await both(msg("A", "y", "成功", { kind: "rep" }), msg("A", "z", "成功", { kind: "rep" }));
+      await say("说明", "三台机器按同一个顺序执行，结果一定相同。这就是第 0 步的确定性状态机，复制到了多台机器上。");
+      note("n", 240, 180, "每次写入都要等多数派", "next");
+      await next(5);
+    },
+
+    // 6: partitions, CAP
+    async () => {
+      const setAll = (s, mark) => ["A", "B", "C"].forEach(k => setLine(k, 0, s, mark));
+      box("A", 85, 120, { title: "A", lines: ["张三 100"], w: 130 });
+      box("B", 290, 120, { title: "B", lines: ["张三 100"], w: 130 });
+      box("C", 420, 120, { title: "C", lines: ["张三 100"], w: 110 });
+      client("j", 85, 290, "甲", "客户端");
+      client("k", 350, 290, "乙", "客户端");
+      wall(185, "网络断开");
+      await say("问题", "网络断开：A 一边，B、C 一边。先看第 5 步的账户服务：");
+      await msg("j", "A", "存 10");
+      await msg("A", "B", "复制", { lost: true });
+      note("a", 85, 175, "凑不够多数派", "bad");
+      await msg("A", "j", "超时", { kind: "bad" });
+      await msg("k", "B", "存 10");
+      await msg("B", "C", "复制");
+      await msg("C", "B", "收到", { kind: "rep" });
+      setLine("B", 0, "张三 110", "good"); setLine("C", 0, "张三 110", "good");
+      await msg("B", "k", "成功", { kind: "rep" });
+      await say("说明", "CP：少数派一侧拒绝服务，换来一致。");
+      unnote("a");
+      setAll("点赞 0");
+      await say("说明", "AP：每台机器都直接接受写，事后合并。拿点赞数来说：");
+      await both(msg("j", "A", "点赞 ×10"), msg("k", "B", "点赞 ×10"));
+      setLine("A", 0, "点赞 10（A:10）", "info"); setLine("B", 0, "点赞 10（B:10）", "info");
+      await msg("B", "C", "同步");
+      setLine("C", 0, "点赞 10（B:10）", "info");
+      await say("说明", "两边都可用，各自只看到自己这边的 10。网络恢复后，机器之间互相同步：");
+      unwall();
+      await both(msg("A", "B", "A:10"), msg("B", "A", "B:10"));
+      setLine("A", 0, "点赞 20", "good"); setLine("B", 0, "点赞 20", "good");
+      await msg("B", "C", "A:10");
+      setLine("C", 0, "点赞 20", "good");
+      await say("补救", "CRDT：按机器分别计数，合并时各取最大值再相加，一次都不丢。计数、集合、购物车都能这样自动合并。");
+      setAll("张三 100");
+      wall(185, "网络断开");
+      await say("问题", "可余额不能这样做：");
+      await both(msg("j", "A", "取 80"), msg("k", "B", "取 80"));
+      setLine("A", 0, "张三 20", "info"); setLine("B", 0, "张三 20", "info");
+      note("a", 85, 175, "余额 ≥ 80，通过", "muted");
+      note("b", 290, 175, "余额 ≥ 80，通过", "muted");
+      await wait(1200);
+      unwall(); unnote("a"); unnote("b");
+      await both(msg("A", "B", "-80"), msg("B", "A", "-80"));
+      setAll("张三 -60", "bad");
+      note("m", 240, 205, "合并后余额：-60", "bad");
+      await say("说明", "有约束的数据（余额不能为负）必须 CP：本系统的账户走 Raft，点赞走 AP。");
+      note("m", 240, 205, "一个 Raft 组装得下的账户有限", "next");
+      await next(6);
+    },
+
+    // 7: sharding and 2PC, lose ④
+    async () => {
+      box("G1", 115, 90, { title: "分片 1（Raft 组）", lines: ["张三 100", "锁：—"], w: 180 });
+      box("G2", 365, 90, { title: "分片 2（Raft 组）", lines: ["李四 100", "锁：—"], w: 180 });
+      client("z", 240, 295, "张三", "转 80 给李四");
+      await say("问题", "账户太多，一个组装不下，拆成多个分片。张三在分片 1，李四在分片 2。张三要转 80 给李四。");
+      await say("说明", "先试试分别去改两个分片：");
+      await msg("z", "G1", "扣张三 80");
+      setLine("G1", 0, "张三 20", "info");
+      cls("G2", "down");
+      await msg("z", "G2", "加李四 80", { lost: true });
+      note("t", 240, 200, "张三扣了，李四没加：总额少了 80", "bad");
+      loseG(7);
+      await say("丢掉", "④ 一把锁防并发：没有一把锁能同时锁住两个分片，跨分片的转账做不到“要么都成，要么都不成”。");
+      cls("G2", "down", false);
+      setLine("G1", 0, "张三 100");
+      unnote("t");
+      await say("补救", "两阶段提交：分片 1 当协调者。第一阶段准备（锁住账户、记下投票），都同意了，第二阶段再提交。");
+      await msg("z", "G1", "转 80 给李四");
+      setLine("G1", 0, "张三 20（预扣）", "info"); setLine("G1", 1, "锁：张三", "info");
+      await msg("G1", "G2", "准备：加李四 80");
+      setLine("G2", 1, "锁：李四", "info");
+      await msg("G2", "G1", "同意", { kind: "rep" });
+      note("t", 115, 160, "决定：提交", "good");
+      await msg("G1", "G2", "提交");
+      setLine("G2", 0, "李四 180", "good"); setLine("G2", 1, "锁：—");
+      await msg("G2", "G1", "完成", { kind: "rep" });
+      setLine("G1", 0, "张三 20", "good"); setLine("G1", 1, "锁：—");
+      unnote("t");
+      await msg("G1", "z", "成功", { kind: "rep" });
+      await say("说明", "协调者和参与者都是 Raft 组：中途有机器宕机，准备和决定都已写进日志，不会丢。");
+      note("n", 240, 200, "锁住期间，别的请求只能等", "next");
+      await next(7);
+    },
+
+    // 8: a slow node takes everything down
+    async () => {
+      const ys = [55, 135, 215, 295];
+      ys.forEach((y, k) => box("u" + k, 55, y, { title: "用户", kind: "client small" }));
+      box("S", 320, 150, { title: "服务器", lines: ["每秒处理 200", "队列 0"], w: 170 });
+      bar(235, 210, 170, 14);
+      let k = 0, retry = false, limit = 0, q = 0;
+      const t = token;
+      (async () => {
+        while (t === token) {
+          fire("u" + (k++ % 4), "S", retry && k % 2 ? "重试" : "存", { dur: 900, kind: retry && k % 2 ? "bad" : "req" });
+          try { await wait(330); } catch (e) { return; }
+        }
+      })();
+      await say("说明", "40 个用户一起存钱，服务器负载 80%，队列几乎是空的。");
+      cls("S", "slow");
+      setLine("S", 0, "每秒处理 100（变慢）", "bad");
+      note("s", 320, 250, "磁盘抖动，慢了一秒", "muted");
+      retry = true;
+      for (q of [40, 150, 400]) { setLine("S", 1, `队列 ${q}`, "bad"); setBar(q / 1152, "bad"); await wait(700); }
+      await say("问题", "排队超过 100 毫秒，客户端就超时重发；服务端还在处理早已没人等的旧请求，重发的又排在后面，负载翻倍。");
+      cls("S", "slow", false);
+      setLine("S", 0, "每秒处理 200（已恢复）");
+      for (q of [700, 950, 1152]) { setLine("S", 1, `队列 ${q}`, "bad"); setBar(q / 1152, "bad"); await wait(700); }
+      note("s", 320, 250, "慢了一秒，之后再也没恢复", "bad");
+      await say("问题", "短暂的变慢变成了永久的瘫痪（亚稳态故障）：有效完成数一直是 0。");
+      retry = false;
+      setBar(0); setLine("S", 1, "队列 0"); unnote("s");
+      await say("补救", "客户端：指数退避加抖动、重试预算、截止时间。服务端：有界队列（上限 15），满了立刻回“忙”，过期的请求直接丢掉。");
+      limit = 15;
+      cls("S", "slow");
+      setLine("S", 0, "每秒处理 100（变慢）", "bad");
+      for (q of [5, 11, 15]) { setLine("S", 1, `队列 ${q} / ${limit}`, "info"); setBar(q / limit, "info"); await wait(600); }
+      await both(msg("S", "u1", "忙", { kind: "bad" }), msg("S", "u3", "忙", { kind: "bad" }));
+      note("s", 320, 250, "退避后再试，不再一窝蜂重发", "muted");
+      await wait(800);
+      cls("S", "slow", false);
+      setLine("S", 0, "每秒处理 200（已恢复）");
+      for (q of [9, 3, 0]) { setLine("S", 1, `队列 ${q} / ${limit}`, "good"); setBar(q / limit, "good"); await wait(600); }
+      note("s", 320, 250, "一秒后恢复正常", "good");
+      await say("说明", "拒绝一部分请求，是为了让剩下的请求能成功。");
+      note("s", 320, 250, "机制越来越多，bug 只在特定时机出现", "next");
+      await next(8);
+    },
+
+    // 9: testing
+    async () => {
+      box("A", 85, 140, { title: "A 旧主 · 任期 1", lines: ["张三 100", "钟慢到 20%"], w: 140 });
+      box("B", 300, 140, { title: "B 主 · 任期 2", lines: ["张三 100"], w: 120 });
+      box("C", 425, 140, { title: "C", lines: ["张三 100"], w: 90 });
+      client("j", 85, 300, "甲", "读者");
+      client("k", 360, 300, "乙", "存钱");
+      wall(190, "网络断开");
+      await say("问题", "bug 只在特定时机出现。比如：旧主机 A 和读者甲被隔离到一边，A 的时钟又慢，按它的钟，租约还没到期。");
+      await msg("k", "B", "存 10");
+      await msg("B", "C", "复制");
+      await msg("C", "B", "收到", { kind: "rep" });
+      setLine("B", 0, "张三 110", "good"); setLine("C", 0, "张三 110", "good");
+      await msg("B", "k", "成功", { kind: "rep" });
+      await msg("j", "A", "查余额");
+      note("a", 85, 210, "租约没到期，直接读本地", "muted");
+      await msg("A", "j", "100", { kind: "bad" });
+      await say("问题", "单看每个答复都“合理”。只有把整段历史放在一起，才看出甲读到了已被覆盖的值。");
+      box("K", 240, 32, { title: "检查器：乙存完是 110，之后甲读到 100 ✗", kind: "checker bad" });
+      await say("补救", "确定性模拟器按种子重放同一场故障，想看几遍看几遍；线性一致性检查器把整段历史排成单机顺序，排不出来就是 bug。");
+      await say("补救", "修法：读之前先向多数派确认“我还是主机”（ReadIndex）。");
+      unnote("a");
+      await msg("j", "A", "查余额");
+      await msg("A", "B", "我还是主机吗？", { lost: true });
+      note("a", 85, 210, "确认不了，不回答", "good");
+      box("K", 240, 32, { title: "检查器：通过 ✓", kind: "checker good" });
+      await say("说明", "再加上链路追踪和分布指标，一个请求慢在哪一步，一眼就能看出来。");
+      note("n", 300, 215, "系统还要不断改动", "next");
+      await next(9);
+    },
+
+    // 10: change while running
+    async () => {
+      box("n1", 90, 100, { title: "n1", lines: ["张三 506"] });
+      box("n2", 90, 260, { title: "n2", lines: ["张三 506"] });
+      box("n3", 330, 100, { title: "n3 主", lines: ["张三 506"], kind: "server leader" });
+      note("g", 210, 40, "成员 {n1, n2, n3}", "muted");
+      await say("问题", "系统要一直改：换机器、升级版本、迁移数据，而且不能停。先把 n3 换成新机器 n4：");
+      box("n4", 330, 260, { title: "n4（新）", lines: ["日志：空"], kind: "server new" });
+      await msg("n3", "n4", "加入 n4");
+      note("g", 210, 40, "成员 {n1, n2, n3, n4}，多数派 3", "info");
+      await msg("n3", "n4", "追日志", { dur: 1600 });
+      setLine("n4", 0, "张三 506", "good");
+      await both(msg("n3", "n1", "移除 n3"), msg("n3", "n2", "移除 n3"));
+      cls("n3", "down");
+      note("g", 210, 40, "成员 {n1, n2, n4}", "good");
+      cls("n1", "leader"); setTitle("n1", "n1 主"); setTitle("n4", "n4");
+      await say("补救", "成员变更一次只加或只减一台：新旧多数派总有交集，不会同时选出两个主机。");
+      clearStage();
+      box("G3", 110, 90, { title: "组 3", lines: ["张三 100", "编号表：#7"], w: 150 });
+      box("G1", 370, 90, { title: "组 1", lines: ["—", "—"], w: 150 });
+      box("M", 240, 300, { title: "元数据组", lines: ["分片表 v1：张三 → 组 3"], w: 210 });
+      client("z", 240, 195, "张三", "客户端");
+      await say("问题", "再看迁移数据：张三所在的槽要从组 3 搬到组 1，客户端照常存钱。");
+      await msg("M", "G3", "冻结");
+      setTitle("G3", "组 3（冻结）"); cls("G3", "frozen");
+      await msg("z", "G3", "#8 存 10");
+      await msg("G3", "z", "locked：稍后重试", { kind: "bad" });
+      await msg("M", "G1", "导入");
+      await msg("G3", "G1", "张三 100 + 编号表", { dur: 1600 });
+      setLine("G1", 0, "张三 100", "good"); setLine("G1", 1, "编号表：#7", "good");
+      await say("说明", "编号表跟着账户一起搬：迁移前执行过、答复丢了的请求，到新组重试也不会再执行一次。");
+      setLine("M", 0, "分片表 v2：张三 → 组 1", "good");
+      cls("G3", "frozen", false); setTitle("G3", "组 3");
+      setLine("G3", 0, "—"); setLine("G3", 1, "—");
+      await msg("z", "G3", "#8 存 10（重试）");
+      await msg("G3", "z", "不归我管", { kind: "bad" });
+      await msg("z", "M", "新分片表？");
+      await msg("M", "z", "v2：组 1", { kind: "rep" });
+      await msg("z", "G1", "#8 存 10");
+      setLine("G1", 0, "张三 110", "good"); setLine("G1", 1, "编号表：#7 #8");
+      await msg("G1", "z", "成功", { kind: "rep" });
+      await say("补救", "每一步都写进 Raft 日志，可以重发，不怕主机宕机。再加上兼容的数据格式（旧版本保留不认识的字段）和配置校验，系统才能边跑边改。");
+      await say("说明", "这一切，都在不停机的情况下完成。");
+    },
+
+    // finale
+    async () => {
+      el("image", { href: "ebook/images/chain.png", x: 140, y: 6, width: 200, height: 348 }, L.back);
+      await say("说明", "四个保证在第 1、2、4、7 步丢掉，其余六步的起点都是上一步补救的代价。每一环都是上一个补救的副作用。");
+    },
+  ];
+  const LAST = SCENES.length - 1;
+
+  // ---------- running ----------
+  async function run(i) {
+    const t = ++token;
+    scene = Math.max(0, Math.min(LAST, i));
+    clearStage();
+    if (scene < LAST) head(scene);
+    else {
+      capHead.textContent = "整条链";
+      capList.innerHTML = "";
+      setChain(D.nodes.length);
+      pills[pills.length - 1].classList.add("cur");
+    }
+    try {
+      await SCENES[scene]();
+      if (scene === LAST) { setPaused(true, true); return; }
+      await wait(2500);
+      if (t === token) run(scene + 1);
+    } catch (e) {
+      if (e !== ABORT) console.error(e);
+    }
+  }
+
+  function setPaused(p, ended) {
+    paused = p;
+    svg.getAnimations({ subtree: true }).forEach(a => (p ? a.pause() : a.play()));
+    playBtn.textContent = !p ? "暂停" : ended ? "重播" : "继续";
+    playBtn.dataset.ended = ended ? "1" : "";
+  }
+
+  pills.forEach((p, j) => (p.onclick = () => { setPaused(false); run(j); }));
+  root.querySelector(".prev").onclick = () => { setPaused(false); run(scene - 1); };
+  root.querySelector(".next").onclick = () => { setPaused(false); run(scene + 1); };
+  root.querySelector(".again").onclick = () => { setPaused(false); run(scene); };
   playBtn.onclick = () => {
-    if (playing) { setPlaying(false); clearTimers(); return; }
-    setPlaying(true);
-    if (scene >= LAST) show(0, true); else schedule();
+    if (playBtn.dataset.ended) { setPaused(false); run(0); return; }
+    setPaused(!paused);
   };
   document.addEventListener("keydown", e => {
+    if (e.target.closest && e.target.closest("input,textarea")) return;
     if (e.key === "ArrowRight") root.querySelector(".next").click();
     else if (e.key === "ArrowLeft") root.querySelector(".prev").click();
     else if (e.key === " ") { e.preventDefault(); playBtn.click(); }
   });
 
-  setPlaying(playing);
-  setVB(frameFor(0));
-  show(0, true);
+  setPaused(false);
+  run(0);
 })();
