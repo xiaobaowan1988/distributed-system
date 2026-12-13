@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="1092" viewBox="0 0 760 1092" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif">
+<defs><marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4a6fa5"/></marker><marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3d8b5a"/></marker></defs>
+<rect width="760" height="1092" fill="#ffffff"/>
+<text x="380.0" y="34" font-size="19" fill="#1f2328" font-weight="bold" text-anchor="middle">同样的问题，两条路线：丢掉的五个保证相同，先后和补救不同</text>
+<text x="180.0" y="78" font-size="16" fill="#4a6fa5" font-weight="bold" text-anchor="middle">本书：一致优先</text>
+<text x="180.0" y="98" font-size="13" fill="#57606a" font-weight="normal" text-anchor="middle">账户余额，错一分钱都不行</text>
+<text x="580.0" y="78" font-size="16" fill="#3d8b5a" font-weight="bold" text-anchor="middle">另一条：可用优先</text>
+<text x="580.0" y="98" font-size="13" fill="#57606a" font-weight="normal" text-anchor="middle">购物车，任何时候都要能加商品</text>
+<line x1="320" y1="223.0" x2="440" y2="223.0" stroke="#c0392b" stroke-width="1.8" stroke-dasharray="5 4" opacity="0.8"/>
+<line x1="320" y1="299.0" x2="440" y2="299.0" stroke="#c0392b" stroke-width="1.8" stroke-dasharray="5 4" opacity="0.8"/>
+<line x1="320" y1="375.0" x2="440" y2="527.0" stroke="#c0392b" stroke-width="1.8" stroke-dasharray="5 4" opacity="0.8"/>
+<line x1="320" y1="451.0" x2="440" y2="375.0" stroke="#c0392b" stroke-width="1.8" stroke-dasharray="5 4" opacity="0.8"/>
+<line x1="320" y1="679.0" x2="440" y2="679.0" stroke="#c0392b" stroke-width="1.8" stroke-dasharray="5 4" opacity="0.8"/>
+<rect x="40" y="120" width="280" height="54" rx="9" fill="#eef3fb" stroke="#4a6fa5" stroke-width="1.5"/>
+<text x="52" y="142" font-size="14" fill="#4a6fa5" font-weight="bold" text-anchor="start">0</text>
+<text x="74" y="142" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">一台机器</text>
+<text x="74" y="162" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">五个保证都还在</text>
+<line x1="180.0" y1="176" x2="180.0" y2="193" stroke="#4a6fa5" stroke-width="1.8" marker-end="url(#ab)"/>
+<rect x="40" y="196" width="280" height="54" rx="9" fill="#fdecea" stroke="#c0392b" stroke-width="2.5"/>
+<text x="52" y="218" font-size="14" fill="#c0392b" font-weight="bold" text-anchor="start">1</text>
+<text x="74" y="218" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">网络调用</text>
+<text x="310" y="218" font-size="13" fill="#c0392b" font-weight="bold" text-anchor="end">丢①</text>
+<text x="74" y="238" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">请求编号，服务端去重</text>
+<line x1="180.0" y1="252" x2="180.0" y2="269" stroke="#4a6fa5" stroke-width="1.8" marker-end="url(#ab)"/>
+<rect x="40" y="272" width="280" height="54" rx="9" fill="#fdecea" stroke="#c0392b" stroke-width="2.5"/>
+<text x="52" y="294" font-size="14" fill="#c0392b" font-weight="bold" text-anchor="start">2</text>
+<text x="74" y="294" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">主备复制</text>
+<text x="310" y="294" font-size="13" fill="#c0392b" font-weight="bold" text-anchor="end">丢②</text>
+<text x="74" y="314" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">多数派确认、读己之写</text>
+<line x1="180.0" y1="328" x2="180.0" y2="345" stroke="#4a6fa5" stroke-width="1.8" marker-end="url(#ab)"/>
+<rect x="40" y="348" width="280" height="54" rx="9" fill="#fdecea" stroke="#c0392b" stroke-width="2.5"/>
+<text x="52" y="370" font-size="14" fill="#c0392b" font-weight="bold" text-anchor="start">3</text>
+<text x="74" y="370" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">主机切换</text>
+<text x="310" y="370" font-size="13" fill="#c0392b" font-weight="bold" text-anchor="end">丢③</text>
+<text x="74" y="390" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">投票选主、任期号、租约</text>
+<line x1="180.0" y1="404" x2="180.0" y2="421" stroke="#4a6fa5" stroke-width="1.8" marker-end="url(#ab)"/>
+<rect x="40" y="424" width="280" height="54" rx="9" fill="#fdecea" stroke="#c0392b" stroke-width="2.5"/>
+<text x="52" y="446" font-size="14" fill="#c0392b" font-weight="bold" text-anchor="start">4</text>
+<text x="74" y="446" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">多个时钟</text>
+<text x="310" y="446" font-size="13" fill="#c0392b" font-weight="bold" text-anchor="end">丢④</text>
+<text x="74" y="466" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">单调时钟、逻辑时钟</text>
+<line x1="180.0" y1="480" x2="180.0" y2="497" stroke="#4a6fa5" stroke-width="1.8" marker-end="url(#ab)"/>
+<rect x="40" y="500" width="280" height="54" rx="9" fill="#eef3fb" stroke="#4a6fa5" stroke-width="1.5"/>
+<text x="52" y="522" font-size="14" fill="#4a6fa5" font-weight="bold" text-anchor="start">5</text>
+<text x="74" y="522" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">统一顺序</text>
+<text x="74" y="542" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">共识（Raft），复制日志</text>
+<line x1="180.0" y1="556" x2="180.0" y2="573" stroke="#4a6fa5" stroke-width="1.8" marker-end="url(#ab)"/>
+<rect x="40" y="576" width="280" height="54" rx="9" fill="#eef3fb" stroke="#4a6fa5" stroke-width="1.5"/>
+<text x="52" y="598" font-size="14" fill="#4a6fa5" font-weight="bold" text-anchor="start">6</text>
+<text x="74" y="598" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">网络断开</text>
+<text x="74" y="618" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">账户选 CP，点赞选 AP</text>
+<line x1="180.0" y1="632" x2="180.0" y2="649" stroke="#4a6fa5" stroke-width="1.8" marker-end="url(#ab)"/>
+<rect x="40" y="652" width="280" height="54" rx="9" fill="#fdecea" stroke="#c0392b" stroke-width="2.5"/>
+<text x="52" y="674" font-size="14" fill="#c0392b" font-weight="bold" text-anchor="start">7</text>
+<text x="74" y="674" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">数据分片</text>
+<text x="310" y="674" font-size="13" fill="#c0392b" font-weight="bold" text-anchor="end">丢⑤</text>
+<text x="74" y="694" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">两阶段提交</text>
+<line x1="180.0" y1="708" x2="180.0" y2="725" stroke="#4a6fa5" stroke-width="1.8" marker-end="url(#ab)"/>
+<rect x="40" y="728" width="280" height="54" rx="9" fill="#eef3fb" stroke="#4a6fa5" stroke-width="1.5"/>
+<text x="52" y="750" font-size="14" fill="#4a6fa5" font-weight="bold" text-anchor="start">8</text>
+<text x="74" y="750" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">服务互调</text>
+<text x="74" y="770" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">退避、限流、有界队列</text>
+<line x1="180.0" y1="784" x2="180.0" y2="801" stroke="#4a6fa5" stroke-width="1.8" marker-end="url(#ab)"/>
+<rect x="40" y="804" width="280" height="54" rx="9" fill="#eef3fb" stroke="#4a6fa5" stroke-width="1.5"/>
+<text x="52" y="826" font-size="14" fill="#4a6fa5" font-weight="bold" text-anchor="start">9</text>
+<text x="74" y="826" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">系统变复杂</text>
+<text x="74" y="846" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">确定性模拟、检查器</text>
+<line x1="180.0" y1="860" x2="180.0" y2="877" stroke="#4a6fa5" stroke-width="1.8" marker-end="url(#ab)"/>
+<rect x="40" y="880" width="280" height="54" rx="9" fill="#eef3fb" stroke="#4a6fa5" stroke-width="1.5"/>
+<text x="52" y="902" font-size="14" fill="#4a6fa5" font-weight="bold" text-anchor="start">10</text>
+<text x="74" y="902" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">持续变更</text>
+<text x="74" y="922" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">成员变更、在线迁移</text>
+<rect x="440" y="120" width="280" height="54" rx="9" fill="#eef7f0" stroke="#3d8b5a" stroke-width="1.5"/>
+<text x="452" y="142" font-size="14" fill="#3d8b5a" font-weight="bold" text-anchor="start">0</text>
+<text x="474" y="142" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">一台机器</text>
+<text x="474" y="162" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">五个保证都还在</text>
+<line x1="580.0" y1="176" x2="580.0" y2="193" stroke="#3d8b5a" stroke-width="1.8" marker-end="url(#ag)"/>
+<rect x="440" y="196" width="280" height="54" rx="9" fill="#fdecea" stroke="#c0392b" stroke-width="2.5"/>
+<text x="452" y="218" font-size="14" fill="#c0392b" font-weight="bold" text-anchor="start">1</text>
+<text x="474" y="218" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">网络调用</text>
+<text x="710" y="218" font-size="13" fill="#c0392b" font-weight="bold" text-anchor="end">丢①</text>
+<text x="474" y="238" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">请求编号，服务端去重</text>
+<line x1="580.0" y1="252" x2="580.0" y2="269" stroke="#3d8b5a" stroke-width="1.8" marker-end="url(#ag)"/>
+<rect x="440" y="272" width="280" height="54" rx="9" fill="#fdecea" stroke="#c0392b" stroke-width="2.5"/>
+<text x="452" y="294" font-size="14" fill="#c0392b" font-weight="bold" text-anchor="start">2</text>
+<text x="474" y="294" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">无主复制</text>
+<text x="710" y="294" font-size="13" fill="#c0392b" font-weight="bold" text-anchor="end">丢②</text>
+<text x="474" y="314" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">任意副本可写，W + R &gt; N</text>
+<line x1="580.0" y1="328" x2="580.0" y2="345" stroke="#3d8b5a" stroke-width="1.8" marker-end="url(#ag)"/>
+<rect x="440" y="348" width="280" height="54" rx="9" fill="#fdecea" stroke="#c0392b" stroke-width="2.5"/>
+<text x="452" y="370" font-size="14" fill="#c0392b" font-weight="bold" text-anchor="start">3</text>
+<text x="474" y="370" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">并发写冲突</text>
+<text x="710" y="370" font-size="13" fill="#c0392b" font-weight="bold" text-anchor="end">丢④</text>
+<text x="474" y="390" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">向量时钟，保留并发版本</text>
+<line x1="580.0" y1="404" x2="580.0" y2="421" stroke="#3d8b5a" stroke-width="1.8" marker-end="url(#ag)"/>
+<rect x="440" y="424" width="280" height="54" rx="9" fill="#eef7f0" stroke="#3d8b5a" stroke-width="1.5"/>
+<text x="452" y="446" font-size="14" fill="#3d8b5a" font-weight="bold" text-anchor="start">4</text>
+<text x="474" y="446" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">网络断开</text>
+<text x="474" y="466" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">照常写，事后合并（CRDT）</text>
+<line x1="580.0" y1="480" x2="580.0" y2="497" stroke="#3d8b5a" stroke-width="1.8" marker-end="url(#ag)"/>
+<rect x="440" y="500" width="280" height="54" rx="9" fill="#fdecea" stroke="#c0392b" stroke-width="2.5"/>
+<text x="452" y="522" font-size="14" fill="#c0392b" font-weight="bold" text-anchor="start">5</text>
+<text x="474" y="522" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">谁还活着</text>
+<text x="710" y="522" font-size="13" fill="#c0392b" font-weight="bold" text-anchor="end">丢③</text>
+<text x="474" y="542" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">gossip 传成员，反熵补数据</text>
+<line x1="580.0" y1="556" x2="580.0" y2="573" stroke="#3d8b5a" stroke-width="1.8" marker-end="url(#ag)"/>
+<rect x="440" y="576" width="280" height="54" rx="9" fill="#eef7f0" stroke="#3d8b5a" stroke-width="1.5"/>
+<text x="452" y="598" font-size="14" fill="#3d8b5a" font-weight="bold" text-anchor="start">6</text>
+<text x="474" y="598" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">数据分片</text>
+<text x="474" y="618" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">一致性哈希</text>
+<line x1="580.0" y1="632" x2="580.0" y2="649" stroke="#3d8b5a" stroke-width="1.8" marker-end="url(#ag)"/>
+<rect x="440" y="652" width="280" height="54" rx="9" fill="#fdecea" stroke="#c0392b" stroke-width="2.5"/>
+<text x="452" y="674" font-size="14" fill="#c0392b" font-weight="bold" text-anchor="start">7</text>
+<text x="474" y="674" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">少数强一致操作</text>
+<text x="710" y="674" font-size="13" fill="#c0392b" font-weight="bold" text-anchor="end">丢⑤</text>
+<text x="474" y="694" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">只有扣库存走共识</text>
+<line x1="580.0" y1="708" x2="580.0" y2="725" stroke="#3d8b5a" stroke-width="1.8" marker-end="url(#ag)"/>
+<rect x="440" y="728" width="280" height="54" rx="9" fill="#eef7f0" stroke="#3d8b5a" stroke-width="1.5"/>
+<text x="452" y="750" font-size="14" fill="#3d8b5a" font-weight="bold" text-anchor="start">8</text>
+<text x="474" y="750" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">服务互调</text>
+<text x="474" y="770" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">退避、限流、有界队列</text>
+<line x1="580.0" y1="784" x2="580.0" y2="801" stroke="#3d8b5a" stroke-width="1.8" marker-end="url(#ag)"/>
+<rect x="440" y="804" width="280" height="54" rx="9" fill="#eef7f0" stroke="#3d8b5a" stroke-width="1.5"/>
+<text x="452" y="826" font-size="14" fill="#3d8b5a" font-weight="bold" text-anchor="start">9</text>
+<text x="474" y="826" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">系统变复杂</text>
+<text x="474" y="846" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">检查最终收敛</text>
+<line x1="580.0" y1="860" x2="580.0" y2="877" stroke="#3d8b5a" stroke-width="1.8" marker-end="url(#ag)"/>
+<rect x="440" y="880" width="280" height="54" rx="9" fill="#eef7f0" stroke="#3d8b5a" stroke-width="1.5"/>
+<text x="452" y="902" font-size="14" fill="#3d8b5a" font-weight="bold" text-anchor="start">10</text>
+<text x="474" y="902" font-size="15" fill="#1f2328" font-weight="bold" text-anchor="start">持续变更</text>
+<text x="474" y="922" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">兼容格式、在线迁移</text>
+<text x="40" y="980" font-size="13.5" fill="#c0392b" font-weight="normal" text-anchor="start">① 结果是确定的</text>
+<text x="40" y="1002" font-size="13.5" fill="#c0392b" font-weight="normal" text-anchor="start">② 读到的就是最新的</text>
+<text x="40" y="1024" font-size="13.5" fill="#c0392b" font-weight="normal" text-anchor="start">③ 知道谁还活着</text>
+<text x="40" y="1046" font-size="13.5" fill="#c0392b" font-weight="normal" text-anchor="start">④ 只有一个时钟</text>
+<text x="40" y="1068" font-size="13.5" fill="#c0392b" font-weight="normal" text-anchor="start">⑤ 一把锁防并发</text>
+<text x="400" y="980" font-size="13.5" fill="#57606a" font-weight="normal" text-anchor="start">红框：这一步丢掉一个单机保证</text>
+<text x="400" y="1002" font-size="13.5" fill="#57606a" font-weight="normal" text-anchor="start">红虚线：两条路线丢掉同一个保证</text>
+<text x="400" y="1024" font-size="13.5" fill="#57606a" font-weight="normal" text-anchor="start">③ ④ 的先后互换；可用优先没有“选主”</text>
+<text x="400" y="1046" font-size="13.5" fill="#57606a" font-weight="normal" text-anchor="start">共识从第 5 步挪到第 7 步，只管少数操作</text>
+</svg>
