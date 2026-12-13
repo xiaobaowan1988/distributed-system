@@ -661,3 +661,18 @@ func (s *Server) handleMigrate(g *group, m msg.Message) {
 	}
 	s.sendToGroup(shard.MetaGroup, msg.Message{Kind: msg.KMigrateResp, Migrate: resp})
 }
+
+// ChangeMembers asks this node, which must lead group g, to add or remove
+// one server (step 10). A node being added must already run, hosting the
+// group with the old member list.
+func (s *Server) ChangeMembers(g int, c raft.ConfigChange) error {
+	gr := s.groups[g]
+	if gr == nil || s.env == nil {
+		return msg.ErrWrongGroup
+	}
+	if _, err := gr.r.ProposeConfig(c); err != nil {
+		return err
+	}
+	s.flush(gr)
+	return nil
+}
