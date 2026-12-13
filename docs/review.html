@@ -200,7 +200,9 @@ map（<a class="code-link" href="https://github.com/xiaobaowan1988/distributed-s
 <li><strong>根和两个引理</strong>。两将军问题是定理 <a
 href="review.html#refs">[1]</a><a
 href="review.html#refs">[2]</a>，引理甲、乙是它的直接推论。谁推都是这两条。</li>
-<li><strong>一定会撞上的问题</strong>。只要从一台机器走到多台机器，五个保证都会丢：不知道对方做没做、读到旧值、分不清慢和坏、没有共用的时钟、没法同时决定。每一个都由引理推出，前面列的定理说明它们躲不开。</li>
+<li><strong>一定会撞上的问题</strong>。只要从一台机器走到多台机器，五个保证都会丢：不知道对方做没做、读到旧值、分不清慢和坏、没有共用的时钟、没法同时决定。每一个都由引理推出；第
+0 章先讲的两将军问题、CAP <a href="review.html#refs">[5]</a>、FLP <a
+href="review.html#refs">[8]</a> 这些定理，说明它们躲不开。</li>
 <li><strong>检验办法</strong>。任何一种推法，每个问题都应该能追到引理甲或引理乙。追不到的，说明它不是网络带来的，而是别的原因。</li>
 </ul>
 <h3 id="换个人可能不同的">换个人可能不同的</h3>
@@ -303,7 +305,7 @@ Merkle 树）把缺的数据补上。</li>
 步）的样子也由两个引理决定，只是有多严重取决于规模和复杂度，没有对应的定理。</p>
 <p>每补回一个保证，都要付出性能、复杂度或可用性的代价，而补救手段又会带来新的问题。设计分布式系统，就是在<strong>正确、可用、快速、简单</strong>之间不断做取舍。</p>
 <h2 id="refs">参考文献</h2>
-<p>第 0 章“为什么是五个”一节和全书回顾引用的结论，出处如下。</p>
+<p>第 0 章和全书回顾引用的结论，出处如下。</p>
 <ol type="1">
 <li>E. A. Akkoyunlu, K. Ekanadham, R. V. Huber. Some Constraints and
 Tradeoffs in the Design of Network Communications. <em>ACM Symposium on
