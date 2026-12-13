@@ -7,7 +7,13 @@
   const NS = "http://www.w3.org/2000/svg";
   const ABORT = { abort: true };
   // ?speed=4 plays four times as fast (handy for checking all scenes).
-  const SPEED = Math.max(0.25, +new URLSearchParams(location.search).get("speed") || 1);
+  // Pace: everything runs at BASE times slower than the raw numbers below, divided
+  // by the chosen speed (慢 / 正常 / 快, remembered in localStorage).
+  // ?speed=8 overrides it (handy for checking all scenes quickly).
+  const BASE = 1.8;
+  const urlSpeed = +new URLSearchParams(location.search).get("speed") || 0;
+  let speed = urlSpeed || +localStorage.getItem("chainSpeed") || 1;
+  const pace = ms => ms * BASE / speed;
 
   const root = document.getElementById("chain");
   const svg = root.querySelector("svg");
@@ -42,7 +48,7 @@
   function wait(ms) {
     const t = token;
     return new Promise((res, rej) => {
-      let left = ms / SPEED;
+      let left = pace(ms);
       const iv = setInterval(() => {
         if (t !== token) { clearInterval(iv); rej(ABORT); return; }
         if (!paused) left -= 50;
@@ -142,7 +148,7 @@
     el("text", { x: 0, y: 4, "text-anchor": "middle" }, g, label);
     const an = g.animate(
       [{ transform: `translate(${p1[0]}px,${p1[1]}px)` }, { transform: `translate(${end[0]}px,${end[1]}px)` }],
-      { duration: (o.dur || 1100) * (o.lost ? 0.6 : 1) / SPEED, easing: "ease-in-out", fill: "forwards" });
+      { duration: pace((o.dur || 1100) * (o.lost ? 0.6 : 1)), easing: "ease-in-out", fill: "forwards" });
     if (paused) an.pause();
     try { await an.finished; } catch (e) { /* cancelled */ }
     check(t);
@@ -178,7 +184,7 @@
   }
   async function say(kind, text) {
     cap(kind, text);
-    await wait(Math.max(1800, text.length * 75));
+    await wait(Math.max(2000, text.length * 80));
   }
   async function next(i) {
     await say("新问题", D.edges[i] + `。这就是第 ${i + 1} 步的起点。`);
@@ -677,6 +683,15 @@
     playBtn.dataset.state = p ? "paused" : "playing";
     root.querySelector(".next").classList.remove("ready");
   }
+
+  const speedBtns = [...root.querySelectorAll(".speed button")];
+  function showSpeed() { speedBtns.forEach(b => b.classList.toggle("on", +b.dataset.v === speed)); }
+  speedBtns.forEach(b => (b.onclick = () => {
+    speed = +b.dataset.v;
+    try { localStorage.setItem("chainSpeed", speed); } catch (e) { /* private mode */ }
+    showSpeed();
+  }));
+  showSpeed();
 
   pills.forEach((p, j) => (p.onclick = () => { setPaused(false); run(j); }));
   root.querySelector(".prev").onclick = () => { setPaused(false); run(scene - 1); };

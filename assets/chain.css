@@ -91,3 +91,7 @@
 @media (max-width: 600px) { #chain .chip { font-size: .78rem; } #chain .chips .label { width: 100%; } }
 #chain .controls button.next.ready { border-color: var(--accent); color: var(--accent); font-weight: 700; animation: ready 1.4s ease-in-out infinite; }
 @keyframes ready { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); } }
+#chain .speed { display: inline-flex; align-items: center; gap: .25rem; font-size: .85rem; color: var(--muted); margin-left: auto; }
+#chain .controls .speed button { font-size: .85rem; padding: .15rem .55rem; }
+#chain .controls .speed button.on { background: var(--c-line); border-color: var(--c-line); color: #fff; }
+@media (max-width: 600px) { #chain .speed { margin-left: 0; } }
