@@ -7,6 +7,7 @@ reads docs/ebook/book.md and writes the site into docs/ (index.html, one
 page per chapter, assets/site.css). GitHub Pages serves docs/ from the
 default branch. Needs pandoc. Rerun after changing the book.
 """
+import hashlib
 import html
 import json
 import pathlib
@@ -89,6 +90,11 @@ def nav_list(chapters, current):
     return "\n".join(items)
 
 
+def ver(path):
+    """A short content hash, so browsers fetch a changed file instead of a cached one."""
+    return hashlib.sha1((DOCS / path).read_bytes()).hexdigest()[:8]
+
+
 def page(title, body, chapters, current, description=""):
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -97,7 +103,7 @@ def page(title, body, chapters, current, description=""):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{html.escape(title)}</title>
 <meta name="description" content="{html.escape(description)}">
-<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site.css?v={ver('assets/site.css')}">
 </head>
 <body>
 <header class="top">
@@ -207,12 +213,12 @@ def chain_page(chapters):
   <p class="hint">每一步放完会停下，点“下一步”再接着看。键盘：← → 换一步，空格暂停或继续。静态的链条图见 <a href="review.html">全书回顾</a>。</p>
 </div>
 <script>window.CHAIN = {json.dumps(data, ensure_ascii=False)};</script>
-<script src="assets/chain.js"></script>
+<script src="assets/chain.js?v={ver('assets/chain.js')}"></script>
 </article>"""
     return page(f"十步是一条链（动画） · {TITLE}", body, chapters, "chain.html",
                 "动画：用机器、副本和消息把分布式系统的十步挑战演一遍。").replace(
-        '<link rel="stylesheet" href="assets/site.css">',
-        '<link rel="stylesheet" href="assets/site.css">\n<link rel="stylesheet" href="assets/chain.css">')
+        '</head>',
+        f'<link rel="stylesheet" href="assets/chain.css?v={ver("assets/chain.css")}">\n</head>')
 
 
 def main():

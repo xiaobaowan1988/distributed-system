@@ -13,7 +13,7 @@
   const BASE = 1.8;
   const urlSpeed = +new URLSearchParams(location.search).get("speed") || 0;
   let speed = urlSpeed || +localStorage.getItem("chainSpeed") || 1;
-  const pace = ms => ms * BASE / speed;
+  const pace = ms => ms * BASE / speed;  // only for the pacing of new floods
 
   const root = document.getElementById("chain");
   const svg = root.querySelector("svg");
@@ -48,10 +48,10 @@
   function wait(ms) {
     const t = token;
     return new Promise((res, rej) => {
-      let left = pace(ms);
+      let left = ms * BASE;  // counted down at the current speed, so a change applies at once
       const iv = setInterval(() => {
         if (t !== token) { clearInterval(iv); rej(ABORT); return; }
-        if (!paused) left -= 50;
+        if (!paused) left -= 50 * speed;
         if (left <= 0) { clearInterval(iv); res(); }
       }, 50);
     });
@@ -148,7 +148,8 @@
     el("text", { x: 0, y: 4, "text-anchor": "middle" }, g, label);
     const an = g.animate(
       [{ transform: `translate(${p1[0]}px,${p1[1]}px)` }, { transform: `translate(${end[0]}px,${end[1]}px)` }],
-      { duration: pace((o.dur || 1100) * (o.lost ? 0.6 : 1)), easing: "ease-in-out", fill: "forwards" });
+      { duration: (o.dur || 1100) * (o.lost ? 0.6 : 1) * BASE, easing: "ease-in-out", fill: "forwards" });
+    an.playbackRate = speed;
     if (paused) an.pause();
     try { await an.finished; } catch (e) { /* cancelled */ }
     check(t);
@@ -688,6 +689,8 @@
   function showSpeed() { speedBtns.forEach(b => b.classList.toggle("on", +b.dataset.v === speed)); }
   speedBtns.forEach(b => (b.onclick = () => {
     speed = +b.dataset.v;
+    // Messages already in flight change speed too.
+    svg.getAnimations({ subtree: true }).forEach(a => { if (a.effect && a.effect.getTiming().fill === "forwards") a.updatePlaybackRate(speed); });
     try { localStorage.setItem("chainSpeed", speed); } catch (e) { /* private mode */ }
     showSpeed();
   }));
