@@ -243,8 +243,10 @@ func (c *Client) attempt(env actor.Env) {
 		c.seq++
 		cl.seq = c.seq
 	}
-	req := &msg.Request{Client: c.Name, Seq: cl.seq, Op: cl.op, Read: c.Policy.Read,
-		Retry: cl.attempts > 0 && c.Policy.Retry == RetrySameID}
+	req := &msg.Request{Client: c.Name, Seq: cl.seq, Op: cl.op, Read: c.Policy.Read}
+	if cl.attempts > 0 && c.Policy.Retry == RetrySameID {
+		req.Age = now - cl.start
+	}
 	if c.Policy.SendBudget && c.Policy.Budget > 0 {
 		req.Budget = c.Policy.Budget - (now - cl.start)
 	}

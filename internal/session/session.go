@@ -56,13 +56,16 @@ func New(ttl time.Duration) *Table { return &Table{TTL: ttl, clients: map[string
 
 // Check classifies a request. For Duplicate it also returns the answer.
 //
-// retry says whether the client sent this request before. A retry from a
-// client the table does not know may have been executed before its entry
-// expired.
-func (t *Table) Check(client string, seq uint64, retry bool) (Status, *msg.Response) {
+// age is how long ago the client first sent this request. An entry is
+// kept for TTL after the request ran, and the request ran after it was
+// first sent: so if the table does not know the client and age is well
+// under TTL, the request never ran. Only an older retry may have run and
+// been forgotten. (Half of TTL leaves room for clocks that run at slightly
+// different speeds, step 4.)
+func (t *Table) Check(client string, seq uint64, age time.Duration) (Status, *msg.Response) {
 	e, ok := t.clients[client]
 	switch {
-	case !ok && retry:
+	case !ok && t.TTL > 0 && age > t.TTL/2:
 		return Expired, nil
 	case !ok || seq > e.Seq:
 		return Fresh, nil

@@ -102,7 +102,7 @@ func (s *single) Receive(env actor.Env, m msg.Message) {
 	}
 	req := m.Req
 	if s.dedup {
-		st, cached := s.sess.Check(req.Client, req.Seq, req.Retry)
+		st, cached := s.sess.Check(req.Client, req.Seq, req.Age)
 		switch st {
 		case session.Duplicate:
 			env.Send(msg.Message{Kind: msg.KResponse, To: m.From, Resp: cached})

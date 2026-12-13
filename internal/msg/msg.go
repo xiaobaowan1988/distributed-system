@@ -121,8 +121,10 @@ type Request struct {
 	Client string `json:"client"`
 	Seq    uint64 `json:"seq"`
 	Op     Op     `json:"op"`
-	// Retry says this request was sent before (its answer did not come).
-	Retry bool `json:"retry,omitempty"`
+	// Age is how long ago the client first sent this request (0 on the
+	// first attempt): a retry's age tells the server whether the request
+	// could have run so long ago that it forgot about it (step 1).
+	Age time.Duration `json:"age,omitempty"`
 
 	// Budget is how long the client will still wait, counted from when
 	// this message was sent (step 8). Servers drop requests whose budget
