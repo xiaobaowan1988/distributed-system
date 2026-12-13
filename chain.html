@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>十步是一条链（动画） · 从零推导分布式系统的挑战</title>
+<meta name="description" content="动画：分布式系统的十步挑战如何一环扣一环。">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/chain.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">从零推导分布式系统的挑战</a>
+  <nav class="links"><a href="ebook/%E4%BB%8E%E9%9B%B6%E6%8E%A8%E5%AF%BC%E5%88%86%E5%B8%83%E5%BC%8F%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%8C%91%E6%88%98.epub">EPUB</a><a href="https://github.com/xiaobaowan1988/distributed-system">GitHub</a></nav>
+  <button class="menu" aria-label="目录" onclick="document.body.classList.toggle('open')">目录</button>
+</header>
+<div class="layout">
+<aside class="toc"><ol>
+<li><a href="preface.html">写在前面</a></li>
+<li><a href="step-0.html"><span class="n">0</span>一台机器，一切都很简单</a></li>
+<li><a href="step-1.html"><span class="n">1</span>请求发出去，没有回音</a></li>
+<li><a href="step-2.html"><span class="n">2</span>机器坏了，于是多存几份</a></li>
+<li><a href="step-3.html"><span class="n">3</span>主机没响应了，换谁当主机？</a></li>
+<li><a href="step-4.html"><span class="n">4</span>每台机器都有自己的时钟</a></li>
+<li><a href="step-5.html"><span class="n">5</span>让所有机器对同一个顺序达成一致</a></li>
+<li><a href="step-6.html"><span class="n">6</span>网络断开时，只能二选一（CAP）</a></li>
+<li><a href="step-7.html"><span class="n">7</span>数据太多，拆开存（分片与分布式事务）</a></li>
+<li><a href="step-8.html"><span class="n">8</span>一个服务变慢，拖垮整个系统</a></li>
+<li><a href="step-9.html"><span class="n">9</span>bug 只偶尔出现，怎么找、怎么测？</a></li>
+<li><a href="step-10.html"><span class="n">10</span>系统在运行中不断变化</a></li>
+<li><a href="review.html">全书回顾</a></li>
+<li><a href="appendix.html">附录：代码导读</a></li>
+</ol></aside>
+<main>
+<article class="chapter">
+<p class="kicker">动画</p>
+<h1>十步是一条链</h1>
+<p>一环一环地看：每一步补救留下一个新问题，新问题就是下一步的起点。红色的四步还同时丢掉了一个单机保证。
+旁白用的是全书回顾里“张三取 80 元”的例子。</p>
+<div id="chain">
+  <p class="chips"><span class="label">单机的四个保证：</span><span class="chip">① 结果是确定的</span><span class="chip">② 只有一个时钟</span><span class="chip">③ 读到的就是最新的</span><span class="chip">④ 一把锁防并发</span></p>
+  <div class="stage"><svg role="img" aria-label="十步链条动画"></svg></div>
+  <div class="cap-box" aria-live="polite"><div class="cap-head"></div><p class="cap"></p></div>
+  <div class="controls">
+    <button class="prev">上一步</button><button class="play" aria-pressed="true">暂停</button><button class="next">下一步</button>
+    <span class="dots"></span>
+  </div>
+  <p class="hint">键盘：← → 翻步，空格暂停。静态版见 <a href="review.html">全书回顾</a>。</p>
+</div>
+<script>window.CHAIN = {"nodes": [[0, "一台机器", "四个保证都还在", null], [1, "网络调用", "补救：请求编号，服务端去重", "① 结果是确定的"], [2, "复制多份", "补救：多数派确认、读己之写", "③ 读到的就是最新的"], [3, "主机切换", "补救：多数派投票、任期号、租约", null], [4, "多个时钟", "补救：单调时钟、逻辑时钟", "② 只有一个时钟"], [5, "统一顺序", "补救：共识（Raft），复制日志", null], [6, "网络断开", "补救：选 CP 或 AP，CRDT 合并", null], [7, "数据分片", "补救：两阶段提交", "④ 一把锁防并发"], [8, "服务互调", "补救：退避、限流、有界队列", null], [9, "系统变复杂", "补救：确定性模拟、检查、trace", null], [10, "持续变更", "补救：兼容格式、成员变更、在线迁移", null]], "edges": ["扛不住、会坏、离得远，只好用多台机器", "编号表只在一台机器上，坏了就没了", "一切都依赖主机，主机没响应了怎么办", "租约依赖时钟", "逻辑时钟也排不出并发操作的先后", "每次写入都要凑够多数派", "一个共识组的容量有上限", "机器和调用变多，慢节点影响面变大", "机制叠在一起，bug 只在特定时机出现", "系统还要不断改动"], "story": ["张三要取 80 元。只有一台机器时，四个保证都还在，一切都很简单。可一台机器扛不住、会坏、离得远。", "请求发出去没有回音。重试会扣两次，于是给请求编号，服务端去重。", "编号表和余额只在一台机器上，一坏就全没了，于是存三份。", "三份由主机统一写入。主机没响应时要换一个，选错了就会有两个主机。", "防止两个主机要靠租约，租约要靠时钟，而每台机器的时钟都不准。", "时钟靠不住，就排不出全局顺序，只能让机器投票决定顺序，也就是共识。", "共识要多数派同意，网络一断，少数派那边就不能用了。", "一个共识组装不下所有账户，只好拆开存，跨组转账又需要事务。", "机器和互相调用多了，一台变慢就会层层传导，拖垮整个系统。", "这么多机制叠在一起，bug 只在特定时机出现，难复现、难定位。", "而这一切，还要在不停机的情况下升级、扩容。"], "guarantees": ["① 结果是确定的", "② 只有一个时钟", "③ 读到的就是最新的", "④ 一把锁防并发"]};</script>
+<script src="assets/chain.js"></script>
+</article>
+</main>
+</div>
+</body>
+</html>

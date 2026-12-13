@@ -1,0 +1,58 @@
+/* chain.html: animation of the ten-step chain. */
+#chain { --c-fill: #eef3fb; --c-line: #4a6fa5; --l-fill: #fdecea; --l-line: #c0392b; --ink: var(--fg); }
+@media (prefers-color-scheme: dark) {
+  #chain { --c-fill: #1b2533; --c-line: #6f9bd6; --l-fill: #33201f; --l-line: #f0786a; }
+}
+#chain { max-width: 40rem; }
+@media (max-width: 600px) { #chain .chip { font-size: .78rem; padding: .05rem .5rem; } #chain .chips .label { width: 100%; } }
+#chain .stage { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); overflow: hidden; }
+#chain svg { display: block; width: 100%; aspect-ratio: 420 / 380; font-family: var(--font); }
+#chain .chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .8rem; align-items: center; }
+#chain .chips .label { font-size: .85rem; color: var(--muted); margin-right: .2rem; }
+#chain .chip { font-size: .85rem; padding: .1rem .6rem; border-radius: 999px; border: 1px solid var(--c-line);
+  color: var(--c-line); transition: all .5s; }
+#chain .chip.lost { border-color: var(--l-line); color: var(--l-line); text-decoration: line-through; opacity: .75; }
+#chain .chip.flash { animation: flash 1s ease 2; }
+@keyframes flash { 50% { background: var(--l-fill); transform: scale(1.12); } }
+
+#chain .card { opacity: 0; transform: translateY(14px); transform-box: fill-box; transition: opacity .6s, transform .6s; }
+#chain .card.shown { opacity: 1; transform: none; }
+#chain .card rect { fill: var(--c-fill); stroke: var(--c-line); stroke-width: 1.6; }
+#chain .card.is-lost rect { fill: var(--l-fill); stroke: var(--l-line); stroke-width: 2.6; }
+#chain .card .num { font-size: 15px; font-weight: 700; fill: var(--c-line); }
+#chain .card.is-lost .num { fill: var(--l-line); }
+#chain .card .title { font-size: 17px; font-weight: 700; fill: var(--ink); }
+#chain .card .remedy { font-size: 14px; fill: var(--muted); }
+
+#chain .edge line { stroke: var(--c-line); stroke-width: 2.2; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .8s ease; }
+#chain .edge.shown line { stroke-dashoffset: 0; }
+#chain .edge .head { fill: none; stroke: var(--c-line); stroke-width: 2.2; opacity: 0; transition: opacity .2s .7s; }
+#chain .edge.shown .head { opacity: 1; }
+#chain .edge text { opacity: 0; transition: opacity .5s .5s; }
+#chain .edge.shown text { opacity: 1; }
+#chain .elabel { font-size: 12px; fill: var(--muted); }
+#chain .etext { font-size: 14px; fill: var(--ink); }
+
+#chain .badge { opacity: 0; transform: translateX(40px); transform-box: fill-box; transition: opacity .5s, transform .5s cubic-bezier(.2,1.4,.4,1); }
+#chain .badge.shown { opacity: 1; transform: none; }
+#chain .badge rect { fill: var(--l-line); }
+#chain .badge text { font-size: 12px; font-weight: 700; fill: #fff; }
+
+#chain.instant *, #chain.instant *::before { transition: none !important; animation: none !important; }
+
+#chain .cap-box { min-height: 7.5rem; margin: 1rem 0 .6rem; }
+#chain .cap-head { font-weight: 700; color: var(--accent); }
+#chain .cap { font-size: 1.1rem; margin: .3rem 0 0; }
+#chain .in { animation: capin .6s ease; }
+@keyframes capin { from { opacity: 0; transform: translateY(6px); } }
+
+#chain .controls { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+#chain .controls > button { font: inherit; font-size: .95rem; padding: .3rem .9rem; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
+#chain .controls > button.play { background: var(--accent); border-color: var(--accent); color: #fff; min-width: 4.5rem; }
+#chain .dots { display: flex; gap: .35rem; margin-left: .4rem; flex-wrap: wrap; }
+#chain .dots button { width: .7rem; height: .7rem; padding: 0; border-radius: 50%; border: 1px solid var(--muted);
+  background: transparent; cursor: pointer; }
+#chain .dots button.on { background: var(--accent); border-color: var(--accent); }
+#chain .hint { font-size: .85rem; color: var(--muted); margin-top: .8rem; }
+@media (prefers-reduced-motion: reduce) { #chain * { transition: none !important; animation: none !important; } }
