@@ -8,10 +8,16 @@ page per chapter, assets/site.css). GitHub Pages serves docs/ from the
 default branch. Needs pandoc. Rerun after changing the book.
 """
 import html
+import json
 import pathlib
 import re
 import subprocess
+import sys
 import urllib.parse
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import draw_chain  # noqa: E402  the chain's data, shared with the figure
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
@@ -150,6 +156,7 @@ def index_page(chapters):
   变成分布式系统以后，它们一个个消失；补回它们的办法各有代价，而这些代价又引出新的问题。</p>
   <p class="actions">
     <a class="button primary" href="preface.html">开始阅读</a>
+    <a class="button" href="chain.html">看动画：十步一条链</a>
     <a class="button" href="{EPUB}">下载 EPUB</a>
     <a class="button" href="{REPO}">查看代码</a>
   </p>
@@ -175,6 +182,34 @@ go test ./...                # 每一步都用 20 个种子检查</code></pre>
                 "以一个账户余额服务为例，从单机出发，一步步推导分布式系统的挑战，每一步配一段能运行的 Go 代码。")
 
 
+def chain_page(chapters):
+    data = {"nodes": draw_chain.NODES, "edges": draw_chain.EDGES,
+            "story": draw_chain.STORY, "guarantees": draw_chain.GUARANTEES}
+    chips = "".join(f'<span class="chip">{html.escape(g)}</span>' for g in draw_chain.GUARANTEES)
+    body = f"""<article class="chapter">
+<p class="kicker">动画</p>
+<h1>十步是一条链</h1>
+<p>一环一环地看：每一步补救留下一个新问题，新问题就是下一步的起点。红色的四步还同时丢掉了一个单机保证。
+旁白用的是全书回顾里“张三取 80 元”的例子。</p>
+<div id="chain">
+  <p class="chips"><span class="label">单机的四个保证：</span>{chips}</p>
+  <div class="stage"><svg role="img" aria-label="十步链条动画"></svg></div>
+  <div class="cap-box" aria-live="polite"><div class="cap-head"></div><p class="cap"></p></div>
+  <div class="controls">
+    <button class="prev">上一步</button><button class="play" aria-pressed="true">暂停</button><button class="next">下一步</button>
+    <span class="dots"></span>
+  </div>
+  <p class="hint">键盘：← → 翻步，空格暂停。静态版见 <a href="review.html">全书回顾</a>。</p>
+</div>
+<script>window.CHAIN = {json.dumps(data, ensure_ascii=False)};</script>
+<script src="assets/chain.js"></script>
+</article>"""
+    return page(f"十步是一条链（动画） · {TITLE}", body, chapters, "chain.html",
+                "动画：分布式系统的十步挑战如何一环扣一环。").replace(
+        '<link rel="stylesheet" href="assets/site.css">',
+        '<link rel="stylesheet" href="assets/site.css">\n<link rel="stylesheet" href="assets/chain.css">')
+
+
 def main():
     chapters = split_chapters(BOOK.read_text(encoding="utf-8"))
     (DOCS / "assets").mkdir(exist_ok=True)
@@ -183,6 +218,7 @@ def main():
     (DOCS / "index.html").write_text(index_page(chapters), encoding="utf-8")
     for i, c in enumerate(chapters):
         (DOCS / c["slug"]).write_text(chapter_page(chapters, i), encoding="utf-8")
+    (DOCS / "chain.html").write_text(chain_page(chapters), encoding="utf-8")
     print(f"wrote index.html and {len(chapters)} chapters to {DOCS}")
 
 
