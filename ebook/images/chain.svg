@@ -9,7 +9,7 @@
 <rect x="210" y="92" width="300" height="58" rx="10" fill="#eef3fb" stroke="#4a6fa5" stroke-width="1.5"/>
 <text x="224" y="116" font-size="15" fill="#4a6fa5" font-weight="bold" text-anchor="start">第 0 步</text>
 <text x="290" y="116" font-size="16" fill="#1f2328" font-weight="bold" text-anchor="start">一台机器</text>
-<text x="224" y="138" font-size="13.5" fill="#57606a" font-weight="normal" text-anchor="start">四个保证都还在</text>
+<text x="224" y="138" font-size="13.5" fill="#57606a" font-weight="normal" text-anchor="start">五个保证都还在</text>
 <line x1="360.0" y1="152" x2="360.0" y2="193" stroke="#4a6fa5" stroke-width="2" marker-end="url(#arrow)"/>
 <text x="372.0" y="178.0" font-size="13" fill="#1f2328" font-weight="normal" text-anchor="start">新问题：扛不住、会坏、离得远，只好用多台机器</text>
 <rect x="210" y="196" width="300" height="58" rx="10" fill="#fdecea" stroke="#c0392b" stroke-width="2.5"/>
@@ -26,14 +26,17 @@
 <text x="290" y="324" font-size="16" fill="#1f2328" font-weight="bold" text-anchor="start">复制多份</text>
 <text x="224" y="346" font-size="13.5" fill="#57606a" font-weight="normal" text-anchor="start">补救：多数派确认、读己之写</text>
 <text x="18" y="325.0" font-size="13" fill="#c0392b" font-weight="normal" text-anchor="start">丢掉</text>
-<text x="18" y="343.0" font-size="14" fill="#c0392b" font-weight="bold" text-anchor="start">③ 读到的就是最新的</text>
+<text x="18" y="343.0" font-size="14" fill="#c0392b" font-weight="bold" text-anchor="start">② 读到的就是最新的</text>
 <line x1="166" y1="329.0" x2="206" y2="329.0" stroke="#c0392b" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrow-red)"/>
 <line x1="360.0" y1="360" x2="360.0" y2="401" stroke="#4a6fa5" stroke-width="2" marker-end="url(#arrow)"/>
 <text x="372.0" y="386.0" font-size="13" fill="#1f2328" font-weight="normal" text-anchor="start">新问题：一切都依赖主机，主机没响应了怎么办</text>
-<rect x="210" y="404" width="300" height="58" rx="10" fill="#eef3fb" stroke="#4a6fa5" stroke-width="1.5"/>
-<text x="224" y="428" font-size="15" fill="#4a6fa5" font-weight="bold" text-anchor="start">第 3 步</text>
+<rect x="210" y="404" width="300" height="58" rx="10" fill="#fdecea" stroke="#c0392b" stroke-width="2.5"/>
+<text x="224" y="428" font-size="15" fill="#c0392b" font-weight="bold" text-anchor="start">第 3 步</text>
 <text x="290" y="428" font-size="16" fill="#1f2328" font-weight="bold" text-anchor="start">主机切换</text>
 <text x="224" y="450" font-size="13.5" fill="#57606a" font-weight="normal" text-anchor="start">补救：多数派投票、任期号、租约</text>
+<text x="18" y="429.0" font-size="13" fill="#c0392b" font-weight="normal" text-anchor="start">丢掉</text>
+<text x="18" y="447.0" font-size="14" fill="#c0392b" font-weight="bold" text-anchor="start">③ 知道谁还活着</text>
+<line x1="166" y1="433.0" x2="206" y2="433.0" stroke="#c0392b" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrow-red)"/>
 <line x1="360.0" y1="464" x2="360.0" y2="505" stroke="#4a6fa5" stroke-width="2" marker-end="url(#arrow)"/>
 <text x="372.0" y="490.0" font-size="13" fill="#1f2328" font-weight="normal" text-anchor="start">新问题：租约依赖时钟</text>
 <rect x="210" y="508" width="300" height="58" rx="10" fill="#fdecea" stroke="#c0392b" stroke-width="2.5"/>
@@ -41,7 +44,7 @@
 <text x="290" y="532" font-size="16" fill="#1f2328" font-weight="bold" text-anchor="start">多个时钟</text>
 <text x="224" y="554" font-size="13.5" fill="#57606a" font-weight="normal" text-anchor="start">补救：单调时钟、逻辑时钟</text>
 <text x="18" y="533.0" font-size="13" fill="#c0392b" font-weight="normal" text-anchor="start">丢掉</text>
-<text x="18" y="551.0" font-size="14" fill="#c0392b" font-weight="bold" text-anchor="start">② 只有一个时钟</text>
+<text x="18" y="551.0" font-size="14" fill="#c0392b" font-weight="bold" text-anchor="start">④ 只有一个时钟</text>
 <line x1="166" y1="537.0" x2="206" y2="537.0" stroke="#c0392b" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrow-red)"/>
 <line x1="360.0" y1="568" x2="360.0" y2="609" stroke="#4a6fa5" stroke-width="2" marker-end="url(#arrow)"/>
 <text x="372.0" y="594.0" font-size="13" fill="#1f2328" font-weight="normal" text-anchor="start">新问题：逻辑时钟也排不出并发操作的先后</text>
@@ -62,7 +65,7 @@
 <text x="290" y="844" font-size="16" fill="#1f2328" font-weight="bold" text-anchor="start">数据分片</text>
 <text x="224" y="866" font-size="13.5" fill="#57606a" font-weight="normal" text-anchor="start">补救：两阶段提交</text>
 <text x="18" y="845.0" font-size="13" fill="#c0392b" font-weight="normal" text-anchor="start">丢掉</text>
-<text x="18" y="863.0" font-size="14" fill="#c0392b" font-weight="bold" text-anchor="start">④ 一把锁防并发</text>
+<text x="18" y="863.0" font-size="14" fill="#c0392b" font-weight="bold" text-anchor="start">⑤ 一把锁防并发</text>
 <line x1="166" y1="849.0" x2="206" y2="849.0" stroke="#c0392b" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrow-red)"/>
 <line x1="360.0" y1="880" x2="360.0" y2="921" stroke="#4a6fa5" stroke-width="2" marker-end="url(#arrow)"/>
 <text x="372.0" y="906.0" font-size="13" fill="#1f2328" font-weight="normal" text-anchor="start">新问题：机器和调用变多，慢节点影响面变大</text>
