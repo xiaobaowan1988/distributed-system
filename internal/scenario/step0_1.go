@@ -67,9 +67,11 @@ func Step0(w io.Writer, seed int64) (Step0Result, error) {
 	o.f("完成 %d 笔（其中 %d 笔因余额不足被拒绝），总额仍是 %d。", res.Transfers, res.FailedFunds, res.After)
 	o.conclude(
 		"结果是确定的：每次调用要么返回，要么程序崩溃。",
-		"只有一个时钟、一份数据，读到的就是最新的。",
+		"读到的就是最新的：只有一份数据。",
+		"知道谁还活着：程序要么整个在跑，要么整个停了。",
+		"只有一个时钟，谁先谁后一清二楚。",
 		"一把锁就让并发转账排好了队。",
-		"后面每一步都会丢掉其中一个保证。",
+		"这五个保证都来自共用一块内存；换成网络，它们会在第 1、2、3、4、7 步依次丢掉。",
 	)
 	if res.After != res.Before {
 		return res, fmt.Errorf("total changed: %d -> %d", res.Before, res.After)

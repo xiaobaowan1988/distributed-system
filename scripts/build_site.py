@@ -30,10 +30,10 @@ TITLE = "从零推导分布式系统的挑战"
 
 # What starts each step: a lost guarantee, or the cost of the previous fix.
 TAGS = {
-    0: ("起点", "单机白送的四个保证"),
+    0: ("起点", "单机白送的五个保证"),
     1: ("丢掉", "结果是确定的"),
     2: ("丢掉", "读到的就是最新的"),
-    3: ("代价", "一切依赖唯一的主机"),
+    3: ("丢掉", "知道谁还活着"),
     4: ("丢掉", "只有一个时钟"),
     5: ("代价", "排不出全局顺序"),
     6: ("代价", "共识要凑够多数派"),
@@ -158,8 +158,8 @@ def index_page(chapters):
 <section class="hero">
   <h1>{TITLE}</h1>
   <p class="sub">从一台机器出发，十步推导出一个分布式系统；每一步都有一段能运行的 Go 代码。</p>
-  <p class="lead">一个保存账户余额的服务。单机白送了四个保证：结果确定、只有一个时钟、读到的就是最新的、一把锁防并发。
-  变成分布式系统以后，它们一个个消失；补回它们的办法各有代价，而这些代价又引出新的问题。</p>
+  <p class="lead">一个保存账户余额的服务。单机靠共用一块内存，白送了五个保证：结果确定、读到最新、知道谁还活着、只有一个时钟、一把锁防并发。
+  变成分布式系统以后，机器之间只能靠可能迟到、可能丢失的网络消息通信，五个保证一个个消失；补回它们的办法各有代价，而这些代价又引出新的问题。</p>
   <p class="actions">
     <a class="button primary" href="preface.html">开始阅读</a>
     <a class="button" href="chain.html">看动画：十步演一遍</a>
@@ -200,9 +200,9 @@ def chain_page(chapters):
 <h1>十步是一条链</h1>
 <p>把每一步演一遍：机器、副本、主机、日志、分区、分片，请求和消息在它们之间来回。
 每一步都先看出什么问题，再看怎么补救，最后看补救留下的新问题，它就是下一步的起点。
-红色的四步还会丢掉一个单机保证。</p>
+红色的五步还会丢掉一个单机保证。</p>
 <div id="chain">
-  <p class="chips"><span class="label">单机的四个保证：</span>{chips}</p>
+  <p class="chips"><span class="label">单机的五个保证：</span>{chips}</p>
   <div class="steps" aria-label="跳到某一步">{pills}</div>
   <div class="stage"><svg viewBox="0 0 480 360" role="img" aria-label="十步动画"></svg></div>
   <div class="controls">

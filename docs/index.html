@@ -35,8 +35,8 @@
 <section class="hero">
   <h1>从零推导分布式系统的挑战</h1>
   <p class="sub">从一台机器出发，十步推导出一个分布式系统；每一步都有一段能运行的 Go 代码。</p>
-  <p class="lead">一个保存账户余额的服务。单机白送了四个保证：结果确定、只有一个时钟、读到的就是最新的、一把锁防并发。
-  变成分布式系统以后，它们一个个消失；补回它们的办法各有代价，而这些代价又引出新的问题。</p>
+  <p class="lead">一个保存账户余额的服务。单机靠共用一块内存，白送了五个保证：结果确定、读到最新、知道谁还活着、只有一个时钟、一把锁防并发。
+  变成分布式系统以后，机器之间只能靠可能迟到、可能丢失的网络消息通信，五个保证一个个消失；补回它们的办法各有代价，而这些代价又引出新的问题。</p>
   <p class="actions">
     <a class="button primary" href="preface.html">开始阅读</a>
     <a class="button" href="chain.html">看动画：十步演一遍</a>
@@ -51,7 +51,7 @@
 <a class="card" href="step-0.html">
   <span class="num">0</span>
   <span class="ct">一台机器，一切都很简单</span>
-  <span class="cm"><span class="tag ">起点</span>单机白送的四个保证</span>
+  <span class="cm"><span class="tag ">起点</span>单机白送的五个保证</span>
 </a>
 <a class="card" href="step-1.html">
   <span class="num">1</span>
@@ -66,7 +66,7 @@
 <a class="card" href="step-3.html">
   <span class="num">3</span>
   <span class="ct">主机没响应了，换谁当主机？</span>
-  <span class="cm"><span class="tag cost">代价</span>一切依赖唯一的主机</span>
+  <span class="cm"><span class="tag lost">丢掉</span>知道谁还活着</span>
 </a>
 <a class="card" href="step-4.html">
   <span class="num">4</span>

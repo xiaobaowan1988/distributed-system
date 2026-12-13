@@ -31,13 +31,17 @@
 <li><a href="appendix.html">附录：代码导读</a></li>
 </ol></aside>
 <main>
-<article class="chapter"><p class="kicker">第 3 步 · <span class="tag cost">代价</span>一切依赖唯一的主机</p><h1>主机没响应了，换谁当主机？</h1>
+<article class="chapter"><p class="kicker">第 3 步 · <span class="tag lost">丢掉</span>知道谁还活着</p><h1>主机没响应了，换谁当主机？</h1>
 <h2 id="场景">场景</h2>
 <p>所有写入都经过主机 B1。现在 B1 突然没有响应了。</p>
 <p>没有主机，所有转账都做不了，所以必须让一台副本（比如
 B2）接替它。这个过程叫<strong>故障切换（Failover）</strong>。</p>
 <p>切换分两步：先<strong>判断</strong> B1
 是不是真的坏了，再<strong>选出</strong>新的主机。两步都有坑。</p>
+<h2 id="丢掉的保证">丢掉的保证</h2>
+<p>第 0 步的<strong>保证 3：知道谁还活着</strong>，在这里没了。</p>
+<p>单机上，程序要么整个在跑，要么整个停了，不存在“只坏了一部分”。现在 B1
+是另一台机器：它可能坏了，可能只是慢，也可能是消息在路上丢了。从外面看，三种情况一模一样。</p>
 <h2 id="坑-1怎么判断主机坏了">坑 1：怎么判断主机坏了？</h2>
 <p>常见做法是<strong>心跳</strong>：B1
 每秒给其他机器发一句“我还活着”，超过一定时间没收到，就认为它挂了。</p>
