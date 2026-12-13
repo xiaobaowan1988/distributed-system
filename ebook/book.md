@@ -88,7 +88,23 @@ func (l *Ledger) Transfer(from, to string, amount int64) (int64, error) {
 }
 ```
 
-`Service` 在外面包了一把锁，这就是“单机的四个保证”的全部代码。
+`Ledger` 自己不带锁，只管算账。`Service` 在它外面包了一把锁：
+
+```go
+type Service struct {
+    mu sync.Mutex   // 就是这把锁
+    l  *Ledger
+}
+
+func (s *Service) Transfer(from, to string, amount int64) error {
+    s.mu.Lock()          // 拿锁：其他线程都在这里排队
+    defer s.mu.Unlock()  // 函数返回时放锁
+    _, err := s.l.Transfer(from, to, amount)
+    return err
+}
+```
+
+`Open`、`Balance`、`Total` 也都是先拿锁再进 `Ledger`。同一时刻只有一个调用在改余额，这就是保证 4。`Ledger` 加上这把锁，就是“单机的四个保证”的全部代码。
 
 这一步的演示没有用模拟器，而是真的开 8 个线程并发转账。线程谁先谁后每次都不一样，所以因余额不足被拒绝的笔数每次运行都可能不同，但总额永远不变：这正是那把锁的作用。
 
